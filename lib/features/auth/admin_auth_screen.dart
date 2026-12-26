@@ -8,6 +8,7 @@ import '../../state/session_controller.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_field.dart';
 import '../../widgets/brand_mark.dart';
+import '../../widgets/google_button.dart';
 import '../../widgets/surfaces.dart';
 
 enum _AuthMode { login, signup }
@@ -58,6 +59,40 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    final session = context.read<SessionController>();
+    await _run(
+      () => _isSignup
+          ? session.signUpAsAdmin(
+              name: _name.text,
+              email: _email.text,
+              password: _password.text,
+              inviteCode: _inviteCode.text,
+            )
+          : session.signInAsAdmin(
+              email: _email.text,
+              password: _password.text,
+            ),
+    );
+  }
+
+  Future<void> _signInWithGoogle() async {
+    if (_isSignup && _inviteCode.text.trim().isEmpty) {
+      setState(
+        () => _error =
+            'Enter your invite code first, then continue with Google.',
+      );
+      return;
+    }
+    final session = context.read<SessionController>();
+    await _run(
+      () => session.signInWithGoogle(
+        asAdmin: true,
+        inviteCode: _isSignup ? _inviteCode.text : null,
+      ),
+    );
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
     FocusScope.of(context).unfocus();
 
     setState(() {
@@ -65,22 +100,8 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
       _error = null;
     });
 
-    final session = context.read<SessionController>();
-
     try {
-      if (_isSignup) {
-        await session.signUpAsAdmin(
-          name: _name.text,
-          email: _email.text,
-          password: _password.text,
-          inviteCode: _inviteCode.text,
-        );
-      } else {
-        await session.signInAsAdmin(
-          email: _email.text,
-          password: _password.text,
-        );
-      }
+      await action();
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
@@ -202,6 +223,12 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                       : Icons.login_rounded,
                   busy: _busy,
                   onPressed: _submit,
+                ),
+                GoogleSignInSection(
+                  label: _isSignup
+                      ? 'Sign up with Google'
+                      : 'Continue with Google',
+                  onPressed: _busy ? null : _signInWithGoogle,
                 ),
                 const SizedBox(height: 18),
                 Center(

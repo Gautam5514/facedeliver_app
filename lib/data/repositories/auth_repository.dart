@@ -55,6 +55,21 @@ class AuthRepository {
     return _parse(json);
   }
 
+  /// [idToken] proves the address; the server applies the same rules as the
+  /// other sign-ins, so a new organiser still needs an invite code.
+  Future<AuthResult> googleLogin({
+    required String idToken,
+    required bool asAdmin,
+    String? inviteCode,
+  }) async {
+    final json = await _api.post('/auth/google', body: {
+      'idToken': idToken,
+      'role': asAdmin ? 'admin' : 'user',
+      'inviteCode': ?inviteCode?.trim(),
+    });
+    return _parse(json);
+  }
+
   Future<AppUser> me() async {
     final json = await _api.get('/auth/me');
     return AppUser.fromJson((json['user'] as Map<String, dynamic>?) ?? const {});

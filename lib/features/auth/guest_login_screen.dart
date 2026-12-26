@@ -10,6 +10,7 @@ import '../../state/session_controller.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_field.dart';
 import '../../widgets/brand_mark.dart';
+import '../../widgets/google_button.dart';
 import '../../widgets/surfaces.dart';
 
 /// Guests never chose a password — the backend mints an account from the Guest
@@ -36,6 +37,16 @@ class _GuestLoginScreenState extends State<GuestLoginScreen> {
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    final session = context.read<SessionController>();
+    await _run(() => session.signInAsGuest(_email.text));
+  }
+
+  Future<void> _signInWithGoogle() {
+    final session = context.read<SessionController>();
+    return _run(() => session.signInWithGoogle(asAdmin: false));
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
     FocusScope.of(context).unfocus();
 
     setState(() {
@@ -44,7 +55,7 @@ class _GuestLoginScreenState extends State<GuestLoginScreen> {
     });
 
     try {
-      await context.read<SessionController>().signInAsGuest(_email.text);
+      await action();
       // The router redirects to the gallery as soon as the session lands.
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -106,6 +117,9 @@ class _GuestLoginScreenState extends State<GuestLoginScreen> {
                   icon: Icons.photo_library_rounded,
                   busy: _busy,
                   onPressed: _submit,
+                ),
+                GoogleSignInSection(
+                  onPressed: _busy ? null : _signInWithGoogle,
                 ),
                 const SizedBox(height: 22),
                 Container(

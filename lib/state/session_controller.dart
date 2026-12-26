@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/auth/google_auth_service.dart';
 import '../core/network/api_client.dart';
 import '../core/storage/session_store.dart';
 import '../data/models/app_user.dart';
@@ -12,7 +13,7 @@ enum SessionStatus { booting, signedOut, signedIn }
 /// The router listens to this, so every sign-in, sign-out and expiry
 /// redirects automatically instead of each screen navigating by hand.
 class SessionController extends ChangeNotifier {
-  SessionController(this._api, this._auth, this._store) {
+  SessionController(this._api, this._auth, this._store, this._google) {
     _api.tokenProvider = () => _token;
     _api.onUnauthorized = _handleUnauthorized;
   }
@@ -20,6 +21,7 @@ class SessionController extends ChangeNotifier {
   final ApiClient _api;
   final AuthRepository _auth;
   final SessionStore _store;
+  final GoogleAuthService _google;
 
   SessionStatus _status = SessionStatus.booting;
   AppUser? _user;
@@ -65,6 +67,21 @@ class SessionController extends ChangeNotifier {
       name: name,
       email: email,
       password: password,
+      inviteCode: inviteCode,
+    );
+    await _persist(result);
+  }
+
+  /// Does nothing if the person closes Google's account chooser.
+  Future<void> signInWithGoogle({
+    required bool asAdmin,
+    String? inviteCode,
+  }) async {
+    final idToken = await _google.requestIdToken();
+    if (idToken == null) return;
+    final result = await _auth.googleLogin(
+      idToken: idToken,
+      asAdmin: asAdmin,
       inviteCode: inviteCode,
     );
     await _persist(result);
