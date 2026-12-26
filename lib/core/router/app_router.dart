@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/admin/admin_shell.dart';
+import '../../features/admin/change_password_screen.dart';
 import '../../features/admin/analytics_screen.dart';
 import '../../features/admin/billing_screen.dart';
 import '../../features/admin/dashboard_screen.dart';
@@ -9,6 +10,7 @@ import '../../features/admin/event_detail_screen.dart';
 import '../../features/admin/events_screen.dart';
 import '../../features/admin/admin_profile_screen.dart';
 import '../../features/auth/admin_auth_screen.dart';
+import '../../features/auth/forgot_password_screen.dart';
 import '../../features/auth/guest_login_screen.dart';
 import '../../features/auth/welcome_screen.dart';
 import '../../features/guest/gallery_screen.dart';
@@ -25,6 +27,7 @@ class Routes {
   static const welcome = '/welcome';
   static const guestLogin = '/sign-in/guest';
   static const adminAuth = '/sign-in/organiser';
+  static const forgotPassword = '/sign-in/reset-password';
   static const scan = '/scan';
   static const register = '/register';
 
@@ -36,6 +39,7 @@ class Routes {
   static const adminAnalytics = '/admin/analytics';
   static const adminBilling = '/admin/billing';
   static const adminProfile = '/admin/profile';
+  static const changePassword = '/admin/profile/password';
 
   static String adminEvent(String id) => '/admin/events/$id';
 }
@@ -46,6 +50,7 @@ const _publicRoutes = <String>{
   Routes.welcome,
   Routes.guestLogin,
   Routes.adminAuth,
+  Routes.forgotPassword,
   Routes.scan,
   Routes.register,
 };
@@ -97,7 +102,8 @@ GoRouter buildRouter(SessionController session) {
       ),
       GoRoute(
         path: Routes.guestLogin,
-        builder: (_, _) => const GuestLoginScreen(),
+        builder: (_, state) =>
+            GuestLoginScreen(initialEmail: state.extra as String?),
       ),
       GoRoute(
         path: Routes.adminAuth,
@@ -106,6 +112,11 @@ GoRouter buildRouter(SessionController session) {
       GoRoute(
         path: Routes.scan,
         builder: (_, _) => const ScanScreen(),
+      ),
+      GoRoute(
+        path: Routes.forgotPassword,
+        builder: (_, state) =>
+            ForgotPasswordScreen(initialEmail: state.extra as String?),
       ),
       GoRoute(
         path: Routes.register,
@@ -161,6 +172,12 @@ GoRouter buildRouter(SessionController session) {
       GoRoute(
         path: Routes.adminProfile,
         builder: (_, _) => const AdminProfileScreen(),
+        routes: [
+          GoRoute(
+            path: 'password',
+            builder: (_, _) => const ChangePasswordScreen(),
+          ),
+        ],
       ),
     ],
   );

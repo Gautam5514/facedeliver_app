@@ -15,6 +15,7 @@ class AppUser {
     required this.email,
     required this.role,
     this.profileImageUrl,
+    this.hasPassword = true,
   });
 
   final String id;
@@ -22,6 +23,9 @@ class AppUser {
   final String email;
   final UserRole role;
   final String? profileImageUrl;
+
+  /// False for an organiser account made with Google.
+  final bool hasPassword;
 
   bool get isAdmin => role == UserRole.admin;
   bool get isGuest => role == UserRole.guest;
@@ -39,6 +43,7 @@ class AppUser {
       email: (json['email'] as String? ?? '').trim(),
       role: roleFromString(json['role'] as String?),
       profileImageUrl: image?.isNotEmpty == true ? image : null,
+      hasPassword: json['hasPassword'] as bool? ?? true,
     );
   }
 
@@ -53,6 +58,7 @@ class AppUser {
           UserRole.unknown => 'user',
         },
         'profileImageUrl': profileImageUrl ?? '',
+        'hasPassword': hasPassword,
       };
 
   AppUser copyWith({String? name, String? profileImageUrl}) => AppUser(
@@ -61,5 +67,6 @@ class AppUser {
         email: email,
         role: role,
         profileImageUrl: profileImageUrl ?? this.profileImageUrl,
+        hasPassword: hasPassword,
       );
 }

@@ -52,7 +52,11 @@ class AppButton extends StatelessWidget {
             ),
           )
         else if (icon != null)
-          Icon(icon, size: size == AppButtonSize.regular ? 18 : 16),
+          Icon(
+            icon,
+            size: size == AppButtonSize.regular ? 18 : 16,
+            color: palette.foreground,
+          ),
         if (busy || icon != null) const SizedBox(width: 9),
         Flexible(
           child: Text(

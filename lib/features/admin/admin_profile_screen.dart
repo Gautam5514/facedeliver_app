@@ -1,11 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/image_tools.dart';
@@ -84,7 +86,7 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
       context,
       title: 'Sign out',
       message:
-          'You will need your email and password to sign back in. Events, '
+          'You can sign back in with your email or Google. Events, '
           'photos and guests are unaffected.',
       confirmLabel: 'Sign out',
       icon: Icons.logout_rounded,
@@ -96,6 +98,7 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<SessionController>().user;
+    final hasPassword = user?.hasPassword ?? true;
 
     return Scaffold(
       appBar: AppBar(
@@ -183,6 +186,35 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
               icon: Icons.check_rounded,
               busy: _saving,
               onPressed: _save,
+            ),
+            const SizedBox(height: 30),
+            const SectionHeading(eyebrow: 'Security', title: 'Password'),
+            const SizedBox(height: 14),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasPassword
+                        ? 'Changing it signs you out on every other device.'
+                        : 'You sign in with Google. Set a password to also '
+                              'sign in with your email.',
+                    style: AppText.caption.copyWith(height: 1.5),
+                  ),
+                  const SizedBox(height: 14),
+                  AppButton(
+                    label: hasPassword ? 'Change password' : 'Set a password',
+                    icon: Icons.lock_outline_rounded,
+                    tone: AppButtonTone.neutral,
+                    onPressed: () => hasPassword
+                        ? context.push(Routes.changePassword)
+                        : context.push(
+                            Routes.forgotPassword,
+                            extra: user?.email,
+                          ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 30),
             const SectionHeading(eyebrow: 'About', title: 'This workspace'),

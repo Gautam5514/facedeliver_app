@@ -127,23 +127,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
-  /// Straight from success into the gallery — the guest already proved this
-  /// email is theirs by registering with it.
+  /// Registering does not prove the email belongs to this guest, so unless they
+  /// are already signed in with it, the gallery opens after an emailed code.
   ///
   /// Registration stays reachable while signed in (a guest may register for a
   /// second event), so the router does not bounce this route and the navigation
   /// has to be explicit.
   Future<void> _openGallery() async {
-    setState(() => _busy = true);
-    try {
-      await context.read<SessionController>().signInAsGuest(_email.text);
-      if (mounted) context.go(Routes.gallery);
-    } on ApiException catch (error) {
-      if (mounted) {
-        setState(() => _busy = false);
-        showSnack(context, error.message, tone: SnackTone.danger);
-      }
+    final session = context.read<SessionController>();
+    final email = _email.text.trim().toLowerCase();
+    if (session.isSignedIn && session.user?.email.toLowerCase() == email) {
+      context.go(Routes.gallery);
+      return;
     }
+
+    setState(() => _busy = true);
+    if (session.isSignedIn) await session.signOut();
+    if (mounted) context.go(Routes.guestLogin, extra: email);
   }
 
   @override

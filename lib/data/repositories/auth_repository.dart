@@ -17,13 +17,24 @@ class AuthRepository {
         ),
       );
 
-  /// Guests never set a password — the backend bootstraps a `user` account
-  /// from the Guest record created at registration.
-  Future<AuthResult> guestLogin(String email) async {
+  /// Guests never set a password; they prove the email is theirs with a
+  /// six-digit code sent to it. Returns the server's message to show.
+  Future<String> requestGuestCode(String email) async {
     final json = await _api.post(
-      '/auth/guest-login',
+      '/auth/guest-login/code',
       body: {'email': email.trim().toLowerCase()},
     );
+    return json['message'] as String? ?? 'We have emailed you a 6-digit code.';
+  }
+
+  Future<AuthResult> guestLogin({
+    required String email,
+    required String code,
+  }) async {
+    final json = await _api.post('/auth/guest-login', body: {
+      'email': email.trim().toLowerCase(),
+      'code': code.trim(),
+    });
     return _parse(json);
   }
 
@@ -35,6 +46,43 @@ class AuthRepository {
       'email': email.trim().toLowerCase(),
       'password': password,
     });
+    return _parse(json);
+  }
+
+  /// Returns the server's message to show, the same whether or not the account
+  /// exists.
+  Future<String> requestPasswordReset(String email) async {
+    final json = await _api.post(
+      '/auth/forgot-password',
+      body: {'email': email.trim().toLowerCase()},
+    );
+    return json['message'] as String? ?? 'We have emailed you a 6-digit code.';
+  }
+
+  Future<AuthResult> resetPassword({
+    required String email,
+    required String code,
+    required String password,
+  }) async {
+    final json = await _api.post(
+      '/auth/reset-password',
+      body: {
+        'email': email.trim().toLowerCase(),
+        'code': code.trim(),
+        'password': password,
+      },
+    );
+    return _parse(json);
+  }
+
+  Future<AuthResult> changePassword({
+    required String current,
+    required String next,
+  }) async {
+    final json = await _api.put(
+      '/auth/me/password',
+      body: {'currentPassword': current, 'newPassword': next},
+    );
     return _parse(json);
   }
 

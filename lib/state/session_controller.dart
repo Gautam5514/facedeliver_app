@@ -44,8 +44,14 @@ class SessionController extends ChangeNotifier {
     _set(SessionStatus.signedIn, stored.user, stored.token);
   }
 
-  Future<void> signInAsGuest(String email) async {
-    final result = await _auth.guestLogin(email);
+  Future<String> requestGuestCode(String email) =>
+      _auth.requestGuestCode(email);
+
+  Future<void> signInAsGuest({
+    required String email,
+    required String code,
+  }) async {
+    final result = await _auth.guestLogin(email: email, code: code);
     await _persist(result);
   }
 
@@ -54,6 +60,30 @@ class SessionController extends ChangeNotifier {
     required String password,
   }) async {
     final result = await _auth.adminLogin(email: email, password: password);
+    await _persist(result);
+  }
+
+  Future<String> requestPasswordReset(String email) =>
+      _auth.requestPasswordReset(email);
+
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String password,
+  }) async {
+    final result = await _auth.resetPassword(
+      email: email,
+      code: code,
+      password: password,
+    );
+    await _persist(result);
+  }
+
+  Future<void> changePassword({
+    required String current,
+    required String next,
+  }) async {
+    final result = await _auth.changePassword(current: current, next: next);
     await _persist(result);
   }
 

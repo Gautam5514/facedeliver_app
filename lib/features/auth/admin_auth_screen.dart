@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/network/api_exception.dart';
+import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../state/session_controller.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_field.dart';
 import '../../widgets/brand_mark.dart';
+import '../../widgets/credential_fields.dart';
 import '../../widgets/google_button.dart';
 import '../../widgets/surfaces.dart';
 
@@ -34,7 +37,6 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
 
   _AuthMode _mode = _AuthMode.login;
   bool _busy = false;
-  bool _obscure = true;
   String? _error;
 
   bool get _isSignup => _mode == _AuthMode.signup;
@@ -169,29 +171,25 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                   validator: Validate.email,
                 ),
                 const SizedBox(height: 16),
-                AppField(
-                  label: 'Password',
+                PasswordField(
                   controller: _password,
-                  hint: _isSignup ? 'At least 8 characters' : '••••••••',
-                  icon: Icons.lock_outline_rounded,
-                  obscure: _obscure,
-                  autofillHints: [
-                    _isSignup ? AutofillHints.newPassword : AutofillHints.password,
-                  ],
-                  textInputAction:
-                      _isSignup ? TextInputAction.next : TextInputAction.done,
-                  validator: _isSignup
-                      ? Validate.password
-                      : (value) => Validate.required(value, field: 'Password'),
+                  isNew: _isSignup,
+                  textInputAction: _isSignup
+                      ? TextInputAction.next
+                      : TextInputAction.done,
                   onSubmitted: (_) => _isSignup ? null : _submit(),
-                  trailing: GestureDetector(
-                    onTap: () => setState(() => _obscure = !_obscure),
-                    child: Text(
-                      _obscure ? 'SHOW' : 'HIDE',
-                      style: AppText.eyebrow.copyWith(color: AppColors.muted),
+                ),
+                if (!_isSignup)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => context.push(
+                        Routes.forgotPassword,
+                        extra: _email.text.trim(),
+                      ),
+                      child: const Text('Forgot password?'),
                     ),
                   ),
-                ),
                 if (_isSignup) ...[
                   const SizedBox(height: 16),
                   AppField(
@@ -203,8 +201,6 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                     validator: (value) =>
                         Validate.required(value, field: 'Invite code'),
                     onSubmitted: (_) => _submit(),
-                    helper:
-                        'Without a valid code the account is created as a guest.',
                   ),
                 ],
                 if (_error != null) ...[
@@ -229,13 +225,6 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                       ? 'Sign up with Google'
                       : 'Continue with Google',
                   onPressed: _busy ? null : _signInWithGoogle,
-                ),
-                const SizedBox(height: 18),
-                Center(
-                  child: Text(
-                    'Protected by rate limiting — 10 attempts every 15 minutes.',
-                    style: AppText.micro,
-                  ),
                 ),
               ],
             ),

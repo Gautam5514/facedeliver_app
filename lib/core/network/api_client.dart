@@ -54,6 +54,9 @@ class ApiClient {
         ));
   }
 
+  Future<Map<String, dynamic>> put(String path, {Object? body}) =>
+      _send(() => _dio.put(path, data: body));
+
   Future<Map<String, dynamic>> post(
     String path, {
     Object? body,

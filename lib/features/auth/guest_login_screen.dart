@@ -10,13 +10,18 @@ import '../../state/session_controller.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_field.dart';
 import '../../widgets/brand_mark.dart';
+import '../../widgets/credential_fields.dart';
 import '../../widgets/google_button.dart';
 import '../../widgets/surfaces.dart';
 
 /// Guests never chose a password — the backend mints an account from the Guest
-/// record created when they registered at the event. Email is the whole login.
+/// record created when they registered at the event. They sign in with a
+/// six-digit code sent to that email.
 class GuestLoginScreen extends StatefulWidget {
-  const GuestLoginScreen({super.key});
+  const GuestLoginScreen({super.key, this.initialEmail});
+
+  /// Filled in when the guest arrives straight from registering.
+  final String? initialEmail;
 
   @override
   State<GuestLoginScreen> createState() => _GuestLoginScreenState();
@@ -24,29 +29,58 @@ class GuestLoginScreen extends StatefulWidget {
 
 class _GuestLoginScreenState extends State<GuestLoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _email = TextEditingController();
+  late final _email = TextEditingController(text: widget.initialEmail);
+  final _code = TextEditingController();
 
   bool _busy = false;
+  String? _codeMessage;
   String? _error;
 
   @override
   void dispose() {
     _email.dispose();
+    _code.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+  bool get _codeSent => _codeMessage != null;
+
+  Future<bool> _sendCode() {
     final session = context.read<SessionController>();
-    await _run(() => session.signInAsGuest(_email.text));
+    return _run(() async {
+      final message = await session.requestGuestCode(_email.text);
+      if (!mounted) return;
+      _code.clear();
+      setState(() => _codeMessage = message);
+    });
   }
+
+  Future<void> _submit() async {
+    if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
+    if (!_codeSent) {
+      await _sendCode();
+      return;
+    }
+    final session = context.read<SessionController>();
+    // The router redirects to the gallery as soon as the session lands.
+    await _run(
+      () => session.signInAsGuest(email: _email.text, code: _code.text),
+    );
+  }
+
+  void _changeEmail() => setState(() {
+    _codeMessage = null;
+    _error = null;
+    _code.clear();
+  });
 
   Future<void> _signInWithGoogle() {
     final session = context.read<SessionController>();
     return _run(() => session.signInWithGoogle(asAdmin: false));
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  /// Resolves to false when [action] failed.
+  Future<bool> _run(Future<void> Function() action) async {
     FocusScope.of(context).unfocus();
 
     setState(() {
@@ -56,7 +90,7 @@ class _GuestLoginScreenState extends State<GuestLoginScreen> {
 
     try {
       await action();
-      // The router redirects to the gallery as soon as the session lands.
+      return true;
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
@@ -66,6 +100,7 @@ class _GuestLoginScreenState extends State<GuestLoginScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    return false;
   }
 
   @override
@@ -84,11 +119,16 @@ class _GuestLoginScreenState extends State<GuestLoginScreen> {
                 const SizedBox(height: 26),
                 Text('GUEST ACCESS', style: AppText.eyebrow),
                 const SizedBox(height: 8),
-                Text('Welcome back', style: AppText.display),
+                Text(
+                  _codeSent ? 'Check your email' : 'Welcome back',
+                  style: AppText.display,
+                ),
                 const SizedBox(height: 10),
                 Text(
-                  'Use the email address you gave when you registered at the '
-                  'event. We will open your personal gallery.',
+                  _codeMessage ??
+                      'Use the email address you gave when you registered at '
+                          'the event. We will send a code to open your '
+                          'personal gallery.',
                   style: AppText.body.copyWith(height: 1.6),
                 ),
                 const SizedBox(height: 28),
@@ -101,8 +141,13 @@ class _GuestLoginScreenState extends State<GuestLoginScreen> {
                   autofillHints: const [AutofillHints.email],
                   textInputAction: TextInputAction.done,
                   validator: Validate.email,
+                  enabled: !_codeSent,
                   onSubmitted: (_) => _submit(),
                 ),
+                if (_codeSent) ...[
+                  const SizedBox(height: 16),
+                  CodeField(controller: _code, onCompleted: _submit),
+                ],
                 if (_error != null) ...[
                   const SizedBox(height: 16),
                   InfoBanner(
@@ -113,11 +158,19 @@ class _GuestLoginScreenState extends State<GuestLoginScreen> {
                 ],
                 const SizedBox(height: 22),
                 AppButton(
-                  label: 'View my gallery',
-                  icon: Icons.photo_library_rounded,
+                  label: _codeSent ? 'View my gallery' : 'Email me a code',
+                  icon: _codeSent
+                      ? Icons.photo_library_rounded
+                      : Icons.mark_email_read_outlined,
                   busy: _busy,
                   onPressed: _submit,
                 ),
+                if (_codeSent)
+                  CodeActions(
+                    enabled: !_busy,
+                    onResend: _sendCode,
+                    onChangeEmail: _changeEmail,
+                  ),
                 GoogleSignInSection(
                   onPressed: _busy ? null : _signInWithGoogle,
                 ),
