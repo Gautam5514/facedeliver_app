@@ -1,128 +1,181 @@
-name: Build Android App Bundle
+name: Release Android to Play Store
 
-# Builds a signed Android App Bundle and uploads it to the Play Console.
+# git push to main -> tests -> signed App Bundle -> Google Play.
 #
-# Every push to main builds a signed Android App Bundle and saves it as a
-# downloadable workflow artifact. Play upload stays disabled until the
-# ENABLE_PLAY_UPLOAD repository variable is explicitly set to "true".
+# Repository secrets (app signing):
+#   ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_PASSWORD, KEY_ALIAS
 #
-# Required repository secrets for signed build artifacts:
-#   ANDROID_KEYSTORE_BASE64   base64 of android/keystore/facedeliver-upload-key.jks
-#   KEYSTORE_PASSWORD         the store password
-#   KEY_PASSWORD              the key password
-#   KEY_ALIAS                 the key alias (facedeliver-upload)
-# Required only after Play upload is enabled:
-#   PLAY_SERVICE_ACCOUNT_JSON the full JSON of the Play service account key
+# Repository variables (publishing):
+#   ENABLE_PLAY_UPLOAD    "true" publishes; anything else only builds (off switch)
+#   PLAY_TRACK            track a push to main goes to: internal or production
+#   GCP_WIF_PROVIDER      projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>
+#   GCP_SERVICE_ACCOUNT   service account invited in Play Console
+#
+# GitHub signs in to Google with a short-lived token (Workload Identity
+# Federation), so there is no service account key to store or leak.
+# See RELEASING.md for the everyday steps.
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+    # A push that touches only these files does not change the app.
+    paths-ignore:
+      - '**/*.md'
+      - '.github/**'
+      - 'distribution/**'
+      - 'store_assets/**'
+      - 'ios/**'
+  pull_request:
   workflow_dispatch:
     inputs:
       track:
-        description: 'Play track to deploy to'
+        description: 'Play track to publish to'
         required: true
-        default: 'alpha'
+        default: internal
         type: choice
-        options:
-          - internal
-          - alpha
-          - beta
-          - production
+        options: [internal, alpha, beta, production]
 
 permissions:
   contents: read
 
-# If main is pushed several times in quick succession, only publish the newest
-# commit. Google Play accepts only one edit for an app at a time.
-concurrency:
-  group: play-store-release
-  cancel-in-progress: true
+env:
+  FLUTTER_VERSION: '3.47.4'
 
 jobs:
-  build-and-release:
-    name: Build AAB and upload to Play Store
+  test:
+    name: Test
     runs-on: ubuntu-latest
-
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
-          distribution: 'temurin'
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+  build:
+    name: Build signed bundle
+    # Runs beside the tests to save time; publishing waits for both.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A newer push replaces a build that is still running.
+    concurrency:
+      group: android-build
+      cancel-in-progress: true
+    outputs:
+      version_name: ${{ steps.version.outputs.name }}
+      version_code: ${{ steps.version.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
           java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+          cache: gradle
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
-          channel: 'stable'
-          flutter-version: '3.47.4'
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
-      - name: Install dependencies
-        run: flutter pub get
+      - name: Work out the version
+        id: version
+        env:
+          # Every version code must be higher than the last one on Play
+          # (1798316222) and at most 2100000000. Never lower this number.
+          BASE: '1798400000'
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          name="$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)"
+          test -n "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$((BASE + RUN_NUMBER * 10 + RUN_ATTEMPT))" >> "$GITHUB_OUTPUT"
 
-      - name: Run tests
-        run: flutter test
+      - run: flutter pub get
 
-      - name: Decode release keystore
+      - name: Set up app signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
-
-      - name: Write key.properties
-        env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          cat > android/key.properties <<EOF
-          storePassword=$KEYSTORE_PASSWORD
-          keyPassword=$KEY_PASSWORD
-          keyAlias=$KEY_ALIAS
-          storeFile=upload-keystore.jks
-          EOF
+          # Without this file Gradle would silently sign with the debug key.
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          {
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyPassword=$KEY_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "storeFile=upload-keystore.jks"
+          } > android/key.properties
 
-      - name: Build signed App Bundle
+      - name: Build
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
         run: |
-          # A Unix timestamp is monotonic and remains below Android's maximum
-          # versionCode until 2036, so every main-branch build is uploadable.
-          RELEASE_BUILD_NUMBER="$(date +%s)"
           flutter build appbundle --release \
-            --build-number="$RELEASE_BUILD_NUMBER" \
+            --build-number="$VERSION_CODE" \
             --dart-define-from-file=config/prod.json
 
-      - name: Upload artifact to workflow (backup copy)
-        uses: actions/upload-artifact@v4
+      - name: Remove signing files
+        if: always()
+        run: rm -f android/app/upload-keystore.jks android/key.properties
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-release-aab
           path: build/app/outputs/bundle/release/app-release.aab
-          retention-days: 14
+          if-no-files-found: error
+          retention-days: 30
 
-      - name: Write Play service account key
-        if: ${{ vars.ENABLE_PLAY_UPLOAD == 'true' }}
-        env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-        run: |
-          echo "$PLAY_SERVICE_ACCOUNT_JSON" > play-service-account.json
+  publish:
+    name: Publish to Google Play
+    needs: [test, build]
+    if: vars.ENABLE_PLAY_UPLOAD == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Play accepts one change at a time, and an upload is never cut off midway.
+    concurrency:
+      group: play-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TRACK: ${{ inputs.track || vars.PLAY_TRACK || 'internal' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-release-aab
+          path: bundle
+
+      - name: Sign in to Google
+        id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       - name: Upload to Google Play
-        if: ${{ vars.ENABLE_PLAY_UPLOAD == 'true' }}
-        uses: r0adkll/upload-google-play@v1
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
-          serviceAccountJson: play-service-account.json
+          serviceAccountJson: ${{ steps.auth.outputs.credentials_file_path }}
           packageName: in.facedeliver.app
-          releaseFiles: build/app/outputs/bundle/release/app-release.aab
-          # Production access is not available yet. Pushes to main therefore
-          # update the active closed-testing track; manual runs can pick one.
-          track: ${{ github.event.inputs.track || 'alpha' }}
+          releaseFiles: bundle/app-release.aab
+          releaseName: ${{ needs.build.outputs.version_name }} (${{ needs.build.outputs.version_code }})
+          tracks: ${{ env.TRACK }}
           status: completed
+          whatsNewDirectory: distribution/whatsnew
 
-      - name: Clean up secrets from runner
-        if: always()
-        run: |
-          rm -f android/app/upload-keystore.jks android/key.properties play-service-account.json
+      - name: Summary
+        env:
+          VERSION: ${{ needs.build.outputs.version_name }} (${{ needs.build.outputs.version_code }})
+        run: echo "Sent **$VERSION** to the **$TRACK** track on Google Play." >> "$GITHUB_STEP_SUMMARY"
