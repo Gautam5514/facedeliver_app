@@ -47,22 +47,22 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? query,
   }) async {
-    return _send(() => _dio.get(
-          path,
-          queryParameters: query,
-          options: _options(),
-        ));
+    return _send(
+      () => _dio.get(path, queryParameters: query, options: _options()),
+    );
   }
 
-  Future<Map<String, dynamic>> post(
-    String path, {
-    Object? body,
-  }) async {
-    return _send(() => _dio.post(
-          path,
-          data: body,
-          options: _options(contentType: Headers.jsonContentType),
-        ));
+  Future<Map<String, dynamic>> put(String path, {Object? body}) =>
+      _send(() => _dio.put(path, data: body));
+
+  Future<Map<String, dynamic>> post(String path, {Object? body}) async {
+    return _send(
+      () => _dio.post(
+        path,
+        data: body,
+        options: _options(contentType: Headers.jsonContentType),
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> delete(String path) async {
@@ -78,16 +78,15 @@ class ApiClient {
     void Function(int sent, int total)? onProgress,
     CancelToken? cancelToken,
   }) async {
-    return _send(() => _dio.request(
-          path,
-          data: form,
-          cancelToken: cancelToken,
-          onSendProgress: onProgress,
-          options: Options(
-            method: method,
-            headers: _options().headers,
-          ),
-        ));
+    return _send(
+      () => _dio.request(
+        path,
+        data: form,
+        cancelToken: cancelToken,
+        onSendProgress: onProgress,
+        options: Options(method: method, headers: _options().headers),
+      ),
+    );
   }
 
   /// Fetches a binary payload (the guest ZIP archive, a Cloudinary image).
@@ -112,10 +111,7 @@ class ApiClient {
         return response.data!;
       }
       if (status == 401) await onUnauthorized?.call();
-      throw ApiException(
-        _messageForStatus(status),
-        statusCode: status,
-      );
+      throw ApiException(_messageForStatus(status), statusCode: status);
     } on DioException catch (error) {
       throw _fromDioException(error);
     }
@@ -155,7 +151,8 @@ class ApiClient {
       return ApiException('Cancelled.');
     }
 
-    final isTimeout = error.type == DioExceptionType.connectionTimeout ||
+    final isTimeout =
+        error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.sendTimeout ||
         error.type == DioExceptionType.receiveTimeout;
 
@@ -188,7 +185,8 @@ class ApiClient {
       404 => 'We could not find what you were looking for.',
       409 => 'That action is already in progress.',
       429 => 'Too many requests. Please wait a moment and try again.',
-      503 => 'FaceDeliver is temporarily unavailable. Please try again shortly.',
+      503 =>
+        'FaceDeliver is temporarily unavailable. Please try again shortly.',
       _ => 'Something went wrong. Please try again.',
     };
   }

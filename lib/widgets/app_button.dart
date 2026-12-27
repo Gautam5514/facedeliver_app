@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_theme.dart';
@@ -36,7 +36,9 @@ class AppButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = _palette;
     final height = size == AppButtonSize.regular ? 52.0 : 42.0;
-    final radius = size == AppButtonSize.regular ? AppTokens.rMd : AppTokens.rSm;
+    final radius = size == AppButtonSize.regular
+        ? AppTokens.rMd
+        : AppTokens.rSm;
 
     final child = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
@@ -52,7 +54,11 @@ class AppButton extends StatelessWidget {
             ),
           )
         else if (icon != null)
-          Icon(icon, size: size == AppButtonSize.regular ? 18 : 16),
+          Icon(
+            icon,
+            size: size == AppButtonSize.regular ? 18 : 16,
+            color: palette.foreground,
+          ),
         if (busy || icon != null) const SizedBox(width: 9),
         Flexible(
           child: Text(
@@ -103,25 +109,25 @@ class AppButton extends StatelessWidget {
   ({Color background, Color foreground, Color? border}) get _palette =>
       switch (tone) {
         AppButtonTone.primary => (
-            background: AppColors.ink,
-            foreground: Colors.white,
-            border: null,
-          ),
+          background: AppColors.ink,
+          foreground: Colors.white,
+          border: null,
+        ),
         AppButtonTone.neutral => (
-            background: AppColors.surface,
-            foreground: AppColors.ink,
-            border: AppColors.border,
-          ),
+          background: AppColors.surface,
+          foreground: AppColors.ink,
+          border: AppColors.border,
+        ),
         AppButtonTone.ghost => (
-            background: Colors.transparent,
-            foreground: AppColors.muted,
-            border: null,
-          ),
+          background: Colors.transparent,
+          foreground: AppColors.muted,
+          border: null,
+        ),
         AppButtonTone.danger => (
-            background: AppColors.danger,
-            foreground: Colors.white,
-            border: null,
-          ),
+          background: AppColors.danger,
+          foreground: Colors.white,
+          border: null,
+        ),
       };
 }
 
@@ -145,10 +151,12 @@ class AppIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final foreground = onDark ? Colors.white : AppColors.inkSoft;
-    final background =
-        onDark ? Colors.white.withValues(alpha: 0.12) : AppColors.surface;
-    final border =
-        onDark ? Colors.white.withValues(alpha: 0.16) : AppColors.border;
+    final background = onDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : AppColors.surface;
+    final border = onDark
+        ? Colors.white.withValues(alpha: 0.16)
+        : AppColors.border;
 
     final button = SizedBox(
       width: 40,

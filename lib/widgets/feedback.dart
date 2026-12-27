@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_theme.dart';
@@ -93,7 +93,10 @@ Future<bool> confirmAction(
                 ),
                 const SizedBox(width: 13),
                 Expanded(
-                  child: Text(title, style: AppText.title.copyWith(fontSize: 18)),
+                  child: Text(
+                    title,
+                    style: AppText.title.copyWith(fontSize: 18),
+                  ),
                 ),
               ],
             ),

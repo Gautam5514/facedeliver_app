@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -46,10 +46,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       // Billing failing must not blank the dashboard — stats are the point.
       final results = await Future.wait([
         context.read<AdminRepository>().dashboardStats(),
-        context
-            .read<BillingRepository>()
-            .status()
-            .catchError((_) => BillingStatus.none),
+        context.read<BillingRepository>().status().catchError(
+          (_) => BillingStatus.none,
+        ),
       ]);
 
       if (!mounted) return;
@@ -78,10 +77,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('ORGANISER', style: AppText.eyebrow),
+            Text('HOST', style: AppText.eyebrow),
             const SizedBox(height: 3),
             Text(
-              user == null ? 'Dashboard' : 'Hello, ${user.name.split(' ').first}',
+              user == null
+                  ? 'Dashboard'
+                  : 'Hello, ${user.name.split(' ').first}',
               style: AppText.title.copyWith(fontSize: 19),
               overflow: TextOverflow.ellipsis,
             ),
@@ -108,110 +109,110 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: _loading
             ? const _DashboardSkeleton()
             : _error != null
-                ? ListView(
-                    children: [
-                      StateMessage(
-                        icon: Icons.cloud_off_rounded,
-                        title: 'Dashboard unavailable',
-                        message: _error!,
-                        tone: ChipTone.danger,
-                        actionLabel: 'Try again',
-                        onAction: _load,
+            ? ListView(
+                children: [
+                  StateMessage(
+                    icon: Icons.cloud_off_rounded,
+                    title: 'Dashboard unavailable',
+                    message: _error!,
+                    tone: ChipTone.danger,
+                    actionLabel: 'Try again',
+                    onAction: _load,
+                  ),
+                ],
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+                children: [
+                  QuotaCard(
+                    billing: _billing,
+                    onManage: () => context.go(Routes.adminBilling),
+                  ),
+                  const SizedBox(height: 22),
+                  const SectionHeading(
+                    eyebrow: 'At a glance',
+                    title: 'Across all your events',
+                  ),
+                  const SizedBox(height: 14),
+                  StatGrid(
+                    tiles: [
+                      StatTile(
+                        label: 'Events',
+                        value: _stats.totalEvents,
+                        icon: Icons.event_rounded,
+                        caption: 'Created by you',
                       ),
-                    ],
-                  )
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-                    children: [
-                      QuotaCard(
-                        billing: _billing,
-                        onManage: () => context.go(Routes.adminBilling),
+                      StatTile(
+                        label: 'Guests',
+                        value: _stats.totalGuests,
+                        icon: Icons.groups_rounded,
+                        caption: 'Registered faces',
                       ),
-                      const SizedBox(height: 22),
-                      const SectionHeading(
-                        eyebrow: 'At a glance',
-                        title: 'Across all your events',
+                      StatTile(
+                        label: 'Photos',
+                        value: _stats.totalPhotos,
+                        icon: Icons.photo_library_rounded,
+                        caption: 'Uploaded to galleries',
                       ),
-                      const SizedBox(height: 14),
-                      StatGrid(
-                        tiles: [
-                          StatTile(
-                            label: 'Events',
-                            value: _stats.totalEvents,
-                            icon: Icons.event_rounded,
-                            caption: 'Created by you',
-                          ),
-                          StatTile(
-                            label: 'Guests',
-                            value: _stats.totalGuests,
-                            icon: Icons.groups_rounded,
-                            caption: 'Registered faces',
-                          ),
-                          StatTile(
-                            label: 'Photos',
-                            value: _stats.totalPhotos,
-                            icon: Icons.photo_library_rounded,
-                            caption: 'Uploaded to galleries',
-                          ),
-                          StatTile(
-                            label: 'Matches',
-                            value: _stats.totalMatches,
-                            icon: Icons.auto_awesome_rounded,
-                            tone: ChipTone.success,
-                            caption: _stats.totalGuests == 0
-                                ? 'Waiting for guests'
-                                : '${_stats.matchesPerGuest.toStringAsFixed(1)} per guest',
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 26),
-                      SectionHeading(
-                        eyebrow: 'Recent',
-                        title: 'Your latest events',
-                        action: _stats.recentEvents.isEmpty
-                            ? null
-                            : GestureDetector(
-                                onTap: () => context.go(Routes.adminEvents),
-                                child: Text(
-                                  'View all',
-                                  style: AppText.bodyStrong.copyWith(
-                                    fontSize: 13,
-                                    color: AppColors.muted,
-                                  ),
-                                ),
-                              ),
-                      ),
-                      const SizedBox(height: 14),
-                      if (_stats.recentEvents.isEmpty)
-                        StateMessage(
-                          icon: Icons.event_available_rounded,
-                          title: 'No events yet',
-                          message:
-                              'Create your first event to generate a guest QR '
-                              'code and start collecting registrations.',
-                          compact: true,
-                          actionLabel: 'Create an event',
-                          onAction: () => context.go(Routes.adminEvents),
-                        )
-                      else
-                        for (final event in _stats.recentEvents)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: EventRow(
-                              event: event,
-                              onTap: () =>
-                                  context.push(Routes.adminEvent(event.id)),
-                            ),
-                          ),
-                      const SizedBox(height: 8),
-                      AppButton(
-                        label: 'Go to events',
-                        icon: Icons.arrow_forward_rounded,
-                        tone: AppButtonTone.neutral,
-                        onPressed: () => context.go(Routes.adminEvents),
+                      StatTile(
+                        label: 'Matches',
+                        value: _stats.totalMatches,
+                        icon: Icons.auto_awesome_rounded,
+                        tone: ChipTone.success,
+                        caption: _stats.totalGuests == 0
+                            ? 'Waiting for guests'
+                            : '${_stats.matchesPerGuest.toStringAsFixed(1)} per guest',
                       ),
                     ],
                   ),
+                  const SizedBox(height: 26),
+                  SectionHeading(
+                    eyebrow: 'Recent',
+                    title: 'Your latest events',
+                    action: _stats.recentEvents.isEmpty
+                        ? null
+                        : GestureDetector(
+                            onTap: () => context.go(Routes.adminEvents),
+                            child: Text(
+                              'View all',
+                              style: AppText.bodyStrong.copyWith(
+                                fontSize: 13,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                          ),
+                  ),
+                  const SizedBox(height: 14),
+                  if (_stats.recentEvents.isEmpty)
+                    StateMessage(
+                      icon: Icons.event_available_rounded,
+                      title: 'No events yet',
+                      message:
+                          'Create your first event to generate a guest QR '
+                          'code and start collecting registrations.',
+                      compact: true,
+                      actionLabel: 'Create an event',
+                      onAction: () => context.go(Routes.adminEvents),
+                    )
+                  else
+                    for (final event in _stats.recentEvents)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: EventRow(
+                          event: event,
+                          onTap: () =>
+                              context.push(Routes.adminEvent(event.id)),
+                        ),
+                      ),
+                  const SizedBox(height: 8),
+                  AppButton(
+                    label: 'Go to events',
+                    icon: Icons.arrow_forward_rounded,
+                    tone: AppButtonTone.neutral,
+                    onPressed: () => context.go(Routes.adminEvents),
+                  ),
+                ],
+              ),
       ),
     );
   }

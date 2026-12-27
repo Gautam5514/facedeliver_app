@@ -1,22 +1,25 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/network/api_exception.dart';
+import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../state/session_controller.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_field.dart';
 import '../../widgets/brand_mark.dart';
+import '../../widgets/credential_fields.dart';
+import '../../widgets/google_button.dart';
 import '../../widgets/surfaces.dart';
 
 enum _AuthMode { login, signup }
 
-/// Organiser sign-in and sign-up in one screen.
+/// Host sign-in and sign-up in one screen.
 ///
-/// The role is decided entirely by the invite code — the API never accepts a
-/// role from the client — so the code field is what separates an organiser
-/// account from an ordinary one.
+/// Anyone can host. Signing up with a password takes a second step, a code sent
+/// to the email, so nobody can open an account under someone else's address.
 class AdminAuthScreen extends StatefulWidget {
   const AdminAuthScreen({super.key});
 
@@ -29,21 +32,22 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  final _inviteCode = TextEditingController();
+  final _code = TextEditingController();
 
   _AuthMode _mode = _AuthMode.login;
   bool _busy = false;
-  bool _obscure = true;
   String? _error;
+  String? _codeMessage;
 
   bool get _isSignup => _mode == _AuthMode.signup;
+  bool get _codeSent => _codeMessage != null;
 
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
     _password.dispose();
-    _inviteCode.dispose();
+    _code.dispose();
     super.dispose();
   }
 
@@ -52,12 +56,54 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
     setState(() {
       _mode = mode;
       _error = null;
+      _codeMessage = null;
+      _code.clear();
     });
     _formKey.currentState?.reset();
   }
 
+  Future<bool> _sendCode() {
+    final session = context.read<SessionController>();
+    return _run(() async {
+      final message = await session.requestSignupCode(_email.text);
+      if (!mounted) return;
+      _code.clear();
+      setState(() => _codeMessage = message);
+    });
+  }
+
+  void _changeEmail() => setState(() {
+    _codeMessage = null;
+    _error = null;
+    _code.clear();
+  });
+
   Future<void> _submit() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
+    if (_isSignup && !_codeSent) {
+      await _sendCode();
+      return;
+    }
+    final session = context.read<SessionController>();
+    await _run(
+      () => _isSignup
+          ? session.signUpAsAdmin(
+              name: _name.text,
+              email: _email.text,
+              password: _password.text,
+              code: _code.text,
+            )
+          : session.signInAsAdmin(email: _email.text, password: _password.text),
+    );
+  }
+
+  Future<void> _signInWithGoogle() async {
+    final session = context.read<SessionController>();
+    await _run(() => session.signInWithGoogle(asAdmin: true));
+  }
+
+  /// Resolves to false when [action] failed.
+  Future<bool> _run(Future<void> Function() action) async {
     FocusScope.of(context).unfocus();
 
     setState(() {
@@ -65,22 +111,9 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
       _error = null;
     });
 
-    final session = context.read<SessionController>();
-
     try {
-      if (_isSignup) {
-        await session.signUpAsAdmin(
-          name: _name.text,
-          email: _email.text,
-          password: _password.text,
-          inviteCode: _inviteCode.text,
-        );
-      } else {
-        await session.signInAsAdmin(
-          email: _email.text,
-          password: _password.text,
-        );
-      }
+      await action();
+      return true;
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
@@ -90,6 +123,7 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    return false;
   }
 
   @override
@@ -106,24 +140,29 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
               children: [
                 const BrandMark(size: 46),
                 const SizedBox(height: 26),
-                Text('ORGANISER PORTAL', style: AppText.eyebrow),
+                Text('SHARE PHOTOS', style: AppText.eyebrow),
                 const SizedBox(height: 8),
                 Text(
-                  _isSignup ? 'Create account' : 'Sign in',
+                  _codeSent
+                      ? 'Check your email'
+                      : _isSignup
+                      ? 'Create account'
+                      : 'Sign in',
                   style: AppText.display,
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  _isSignup
-                      ? 'Organiser accounts are invite-only. Enter the code '
-                          'issued to your studio to continue.'
-                      : 'Manage events, upload galleries and track delivery.',
+                  _codeMessage ??
+                      (_isSignup
+                          ? 'For anyone with photos to share: a trip, a party, '
+                                'a college fest or a wedding.'
+                          : 'Create events, upload photos and share the link.'),
                   style: AppText.body.copyWith(height: 1.6),
                 ),
                 const SizedBox(height: 22),
                 _ModeToggle(mode: _mode, onChanged: _switchMode),
                 const SizedBox(height: 22),
-                if (_isSignup) ...[
+                if (_isSignup && !_codeSent) ...[
                   AppField(
                     label: 'Full name',
                     controller: _name,
@@ -140,52 +179,34 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                 AppField(
                   label: 'Email address',
                   controller: _email,
-                  hint: 'studio@example.com',
+                  hint: 'you@example.com',
                   icon: Icons.alternate_email_rounded,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email],
                   textInputAction: TextInputAction.next,
                   validator: Validate.email,
+                  enabled: !_codeSent,
                 ),
                 const SizedBox(height: 16),
-                AppField(
-                  label: 'Password',
-                  controller: _password,
-                  hint: _isSignup ? 'At least 8 characters' : '••••••••',
-                  icon: Icons.lock_outline_rounded,
-                  obscure: _obscure,
-                  autofillHints: [
-                    _isSignup ? AutofillHints.newPassword : AutofillHints.password,
-                  ],
-                  textInputAction:
-                      _isSignup ? TextInputAction.next : TextInputAction.done,
-                  validator: _isSignup
-                      ? Validate.password
-                      : (value) => Validate.required(value, field: 'Password'),
-                  onSubmitted: (_) => _isSignup ? null : _submit(),
-                  trailing: GestureDetector(
-                    onTap: () => setState(() => _obscure = !_obscure),
-                    child: Text(
-                      _obscure ? 'SHOW' : 'HIDE',
-                      style: AppText.eyebrow.copyWith(color: AppColors.muted),
+                if (_codeSent)
+                  CodeField(controller: _code, onCompleted: _submit)
+                else
+                  PasswordField(
+                    controller: _password,
+                    isNew: _isSignup,
+                    onSubmitted: (_) => _submit(),
+                  ),
+                if (!_isSignup)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => context.push(
+                        Routes.forgotPassword,
+                        extra: _email.text.trim(),
+                      ),
+                      child: const Text('Forgot password?'),
                     ),
                   ),
-                ),
-                if (_isSignup) ...[
-                  const SizedBox(height: 16),
-                  AppField(
-                    label: 'Invite code',
-                    controller: _inviteCode,
-                    hint: 'Provided by FaceDeliver',
-                    icon: Icons.vpn_key_outlined,
-                    textInputAction: TextInputAction.done,
-                    validator: (value) =>
-                        Validate.required(value, field: 'Invite code'),
-                    onSubmitted: (_) => _submit(),
-                    helper:
-                        'Without a valid code the account is created as a guest.',
-                  ),
-                ],
                 if (_error != null) ...[
                   const SizedBox(height: 16),
                   InfoBanner(
@@ -196,19 +217,30 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                 ],
                 const SizedBox(height: 22),
                 AppButton(
-                  label: _isSignup ? 'Create account' : 'Sign in',
-                  icon: _isSignup
+                  label: !_isSignup
+                      ? 'Sign in'
+                      : _codeSent
+                      ? 'Create account'
+                      : 'Email me a code',
+                  icon: !_isSignup
+                      ? Icons.login_rounded
+                      : _codeSent
                       ? Icons.person_add_alt_1_rounded
-                      : Icons.login_rounded,
+                      : Icons.mark_email_read_outlined,
                   busy: _busy,
                   onPressed: _submit,
                 ),
-                const SizedBox(height: 18),
-                Center(
-                  child: Text(
-                    'Protected by rate limiting — 10 attempts every 15 minutes.',
-                    style: AppText.micro,
+                if (_codeSent)
+                  CodeActions(
+                    enabled: !_busy,
+                    onResend: _sendCode,
+                    onChangeEmail: _changeEmail,
                   ),
+                GoogleSignInSection(
+                  label: _isSignup
+                      ? 'Sign up with Google'
+                      : 'Continue with Google',
+                  onPressed: _busy ? null : _signInWithGoogle,
                 ),
               ],
             ),

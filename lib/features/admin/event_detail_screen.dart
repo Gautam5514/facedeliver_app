@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -36,8 +36,9 @@ class EventDetailScreen extends StatefulWidget {
 
 class _EventDetailScreenState extends State<EventDetailScreen> {
   final _picker = ImagePicker();
-  late final UploadController _upload =
-      UploadController(context.read<AdminRepository>());
+  late final UploadController _upload = UploadController(
+    context.read<AdminRepository>(),
+  );
 
   EventDetail? _event;
   DownloadStats _stats = DownloadStats.empty;
@@ -73,10 +74,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             .read<AdminRepository>()
             .downloadStats(event.code)
             .catchError((_) => DownloadStats.empty),
-        context
-            .read<BillingRepository>()
-            .status()
-            .catchError((_) => BillingStatus.none),
+        context.read<BillingRepository>().status().catchError(
+          (_) => BillingStatus.none,
+        ),
       ]);
 
       if (!mounted) return;
@@ -164,8 +164,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 
     if (!mounted) return;
     if (success) {
-      showSnack(context, _upload.summary ?? 'Upload complete.',
-          tone: SnackTone.success);
+      showSnack(
+        context,
+        _upload.summary ?? 'Upload complete.',
+        tone: SnackTone.success,
+      );
       await _load();
     } else if (_upload.error != null) {
       showSnack(context, _upload.error!, tone: SnackTone.danger);
@@ -178,8 +181,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 
     setState(() => _matching = true);
     try {
-      final message =
-          await context.read<AdminRepository>().startMatching(event.code);
+      final message = await context.read<AdminRepository>().startMatching(
+        event.code,
+      );
       if (mounted) showSnack(context, message, tone: SnackTone.success);
       await _load();
     } on ApiException catch (error) {
@@ -236,129 +240,129 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               child: SkeletonList(count: 4, height: 120),
             )
           : _error != null || event == null
-              ? StateMessage(
-                  icon: Icons.event_busy_rounded,
-                  title: 'Event unavailable',
-                  message: _error ?? 'This event could not be loaded.',
-                  tone: ChipTone.danger,
-                  actionLabel: 'Try again',
-                  onAction: _load,
-                )
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  color: AppColors.ink,
-                  backgroundColor: AppColors.surface,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
-                    children: [
-                      if (event.isProcessing) ...[
-                        InfoBanner(
-                          title: 'Processing in the background',
-                          message:
-                              '${Format.plural(event.pendingProcessing, 'photo')} '
-                              'queued for face detection'
-                              '${event.activeJobs > 0 ? ', ${event.activeJobs} in progress' : ''}. '
-                              'Matching starts automatically when the batch '
-                              'finishes.',
-                          icon: Icons.autorenew_rounded,
-                          tone: ChipTone.warning,
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                      if (event.failedPhotos > 0) ...[
-                        InfoBanner(
-                          title:
-                              '${Format.plural(event.failedPhotos, 'photo')} failed to process',
-                          message:
-                              'These have no face data and will never match. '
-                              'Re-upload them — the next upload clears the '
-                              'failed records automatically.',
-                          icon: Icons.error_outline_rounded,
-                          tone: ChipTone.danger,
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                      _QrCard(
-                        event: event,
-                        link: _registrationLink,
-                        onCopy: _copyLink,
-                        onShare: _shareLink,
-                      ),
-                      const SizedBox(height: 22),
-                      const SectionHeading(
-                        eyebrow: 'This event',
-                        title: 'Registration & matching',
-                      ),
-                      const SizedBox(height: 14),
-                      StatGrid(
-                        tiles: [
-                          StatTile(
-                            label: 'Guests',
-                            value: event.guestCount,
-                            icon: Icons.groups_rounded,
-                            caption: 'Faces registered',
-                          ),
-                          StatTile(
-                            label: 'Photos',
-                            value: event.photoCount,
-                            icon: Icons.photo_library_rounded,
-                            caption: event.pendingProcessing > 0
-                                ? '${event.pendingProcessing} still processing'
-                                : 'All processed',
-                            tone: event.pendingProcessing > 0
-                                ? ChipTone.warning
-                                : ChipTone.neutral,
-                          ),
-                          StatTile(
-                            label: 'Matches',
-                            value: event.matchCount,
-                            icon: Icons.auto_awesome_rounded,
-                            tone: ChipTone.success,
-                            caption: 'Guest-photo pairs',
-                          ),
-                          StatTile(
-                            label: 'Downloads',
-                            value: _stats.allTimeDownloads,
-                            icon: Icons.download_rounded,
-                            caption:
-                                '${_stats.uniqueGuestsDownloaded} guests collected',
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 22),
-                      _UploadPanel(
-                        controller: _upload,
-                        billing: _billing,
-                        onPick: _pickAndUpload,
-                        onCancel: _upload.cancel,
-                      ),
-                      const SizedBox(height: 16),
-                      _MatchingCard(
-                        event: event,
-                        busy: _matching,
-                        onRun: _startMatching,
-                      ),
-                      const SizedBox(height: 22),
-                      const SectionHeading(
-                        eyebrow: 'Delivery',
-                        title: 'Did guests get their photos?',
-                      ),
-                      const SizedBox(height: 14),
-                      _DeliveryCard(stats: _stats),
-                      const SizedBox(height: 22),
-                      AppButton(
-                        label: 'View ${Format.plural(event.guestCount, 'guest')}',
+          ? StateMessage(
+              icon: Icons.event_busy_rounded,
+              title: 'Event unavailable',
+              message: _error ?? 'This event could not be loaded.',
+              tone: ChipTone.danger,
+              actionLabel: 'Try again',
+              onAction: _load,
+            )
+          : RefreshIndicator(
+              onRefresh: _load,
+              color: AppColors.ink,
+              backgroundColor: AppColors.surface,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
+                children: [
+                  if (event.isProcessing) ...[
+                    InfoBanner(
+                      title: 'Processing in the background',
+                      message:
+                          '${Format.plural(event.pendingProcessing, 'photo')} '
+                          'queued for face detection'
+                          '${event.activeJobs > 0 ? ', ${event.activeJobs} in progress' : ''}. '
+                          'Matching starts automatically when the batch '
+                          'finishes.',
+                      icon: Icons.autorenew_rounded,
+                      tone: ChipTone.warning,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (event.failedPhotos > 0) ...[
+                    InfoBanner(
+                      title:
+                          '${Format.plural(event.failedPhotos, 'photo')} failed to process',
+                      message:
+                          'These have no face data and will never match. '
+                          'Re-upload them — the next upload clears the '
+                          'failed records automatically.',
+                      icon: Icons.error_outline_rounded,
+                      tone: ChipTone.danger,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  _QrCard(
+                    event: event,
+                    link: _registrationLink,
+                    onCopy: _copyLink,
+                    onShare: _shareLink,
+                  ),
+                  const SizedBox(height: 22),
+                  const SectionHeading(
+                    eyebrow: 'This event',
+                    title: 'Registration & matching',
+                  ),
+                  const SizedBox(height: 14),
+                  StatGrid(
+                    tiles: [
+                      StatTile(
+                        label: 'Guests',
+                        value: event.guestCount,
                         icon: Icons.groups_rounded,
-                        tone: AppButtonTone.neutral,
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => EventGuestsScreen(event: event),
-                          ),
-                        ),
+                        caption: 'Faces registered',
+                      ),
+                      StatTile(
+                        label: 'Photos',
+                        value: event.photoCount,
+                        icon: Icons.photo_library_rounded,
+                        caption: event.pendingProcessing > 0
+                            ? '${event.pendingProcessing} still processing'
+                            : 'All processed',
+                        tone: event.pendingProcessing > 0
+                            ? ChipTone.warning
+                            : ChipTone.neutral,
+                      ),
+                      StatTile(
+                        label: 'Matches',
+                        value: event.matchCount,
+                        icon: Icons.auto_awesome_rounded,
+                        tone: ChipTone.success,
+                        caption: 'Guest-photo pairs',
+                      ),
+                      StatTile(
+                        label: 'Downloads',
+                        value: _stats.allTimeDownloads,
+                        icon: Icons.download_rounded,
+                        caption:
+                            '${_stats.uniqueGuestsDownloaded} guests collected',
                       ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 22),
+                  _UploadPanel(
+                    controller: _upload,
+                    billing: _billing,
+                    onPick: _pickAndUpload,
+                    onCancel: _upload.cancel,
+                  ),
+                  const SizedBox(height: 16),
+                  _MatchingCard(
+                    event: event,
+                    busy: _matching,
+                    onRun: _startMatching,
+                  ),
+                  const SizedBox(height: 22),
+                  const SectionHeading(
+                    eyebrow: 'Delivery',
+                    title: 'Did guests get their photos?',
+                  ),
+                  const SizedBox(height: 14),
+                  _DeliveryCard(stats: _stats),
+                  const SizedBox(height: 22),
+                  AppButton(
+                    label: 'View ${Format.plural(event.guestCount, 'guest')}',
+                    icon: Icons.groups_rounded,
+                    tone: AppButtonTone.neutral,
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => EventGuestsScreen(event: event),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
     );
   }
 }
@@ -615,10 +619,10 @@ class _MatchingCard extends StatelessWidget {
           Text(
             event.guestCount == 0
                 ? 'No guests have registered yet, so there is nothing to match '
-                    'photos against.'
+                      'photos against.'
                 : 'Matching runs automatically after every upload and whenever '
-                    'a new guest registers. Run it by hand only if something '
-                    'looks out of date.',
+                      'a new guest registers. Run it by hand only if something '
+                      'looks out of date.',
             style: AppText.caption.copyWith(height: 1.5),
           ),
           const SizedBox(height: 16),
@@ -663,10 +667,7 @@ class _DeliveryCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Text(
-                '${stats.coveragePercent}%',
-                style: AppText.metric,
-              ),
+              Text('${stats.coveragePercent}%', style: AppText.metric),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -688,7 +689,10 @@ class _DeliveryCard extends StatelessWidget {
             children: [
               _MiniStat(label: 'Today', value: stats.todayDownloads),
               _MiniStat(label: 'All time', value: stats.allTimeDownloads),
-              _MiniStat(label: 'Not yet seen', value: stats.notDownloadedPhotos),
+              _MiniStat(
+                label: 'Not yet seen',
+                value: stats.notDownloadedPhotos,
+              ),
             ],
           ),
           if (stats.last7Days.isNotEmpty) ...[
@@ -754,7 +758,9 @@ class _TrendBars extends StatelessWidget {
                   const SizedBox(height: 4),
                   // A hairline keeps zero-days visible instead of vanishing.
                   Container(
-                    height: peak == 0 ? 2 : (point.count / peak * 40).clamp(2, 40),
+                    height: peak == 0
+                        ? 2
+                        : (point.count / peak * 40).clamp(2, 40),
                     decoration: BoxDecoration(
                       color: point.count == 0
                           ? AppColors.border

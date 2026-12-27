@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/network/api_exception.dart';
@@ -65,8 +65,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     });
 
     try {
-      final stats =
-          await context.read<AdminRepository>().downloadStats(event.code);
+      final stats = await context.read<AdminRepository>().downloadStats(
+        event.code,
+      );
       if (mounted) setState(() => _stats = stats);
     } catch (_) {
       if (mounted) setState(() => _stats = DownloadStats.empty);
@@ -87,7 +88,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           children: [
             Text('DELIVERY', style: AppText.eyebrow),
             const SizedBox(height: 3),
-            Text('Did photos land?', style: AppText.title.copyWith(fontSize: 19)),
+            Text(
+              'Did photos land?',
+              style: AppText.title.copyWith(fontSize: 19),
+            ),
           ],
         ),
       ),
@@ -101,84 +105,81 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 child: SkeletonList(count: 3, height: 120),
               )
             : _error != null
-                ? ListView(
-                    children: [
-                      StateMessage(
-                        icon: Icons.cloud_off_rounded,
-                        title: 'Analytics unavailable',
-                        message: _error!,
-                        tone: ChipTone.danger,
-                        actionLabel: 'Try again',
-                        onAction: _load,
-                      ),
-                    ],
-                  )
-                : _events.isEmpty
-                    ? ListView(
-                        children: const [
-                          StateMessage(
-                            icon: Icons.insights_outlined,
-                            title: 'Nothing to measure yet',
-                            message:
-                                'Create an event and upload a gallery — delivery '
-                                'numbers appear as guests start downloading.',
-                          ),
-                        ],
-                      )
-                    : ListView(
-                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-                        children: [
-                          _EventPicker(
-                            events: _events,
-                            selected: _selected,
-                            onSelect: _loadStats,
-                          ),
-                          const SizedBox(height: 20),
-                          if (_loadingStats)
-                            const ShimmerBox(
-                              height: 180,
-                              radius: AppTokens.rLg,
-                            )
-                          else ...[
-                            _CoverageCard(stats: _stats),
-                            const SizedBox(height: 16),
-                            StatGrid(
-                              tiles: [
-                                StatTile(
-                                  label: 'Downloads today',
-                                  value: _stats.todayDownloads,
-                                  icon: Icons.today_rounded,
-                                  caption: 'Since midnight UTC',
-                                ),
-                                StatTile(
-                                  label: 'Downloads total',
-                                  value: _stats.allTimeDownloads,
-                                  icon: Icons.download_rounded,
-                                  caption: 'All time',
-                                ),
-                                StatTile(
-                                  label: 'Guests collected',
-                                  value: _stats.uniqueGuestsDownloaded,
-                                  icon: Icons.groups_rounded,
-                                  tone: ChipTone.success,
-                                  caption: 'Unique downloaders',
-                                ),
-                                StatTile(
-                                  label: 'Never opened',
-                                  value: _stats.notDownloadedPhotos,
-                                  icon: Icons.visibility_off_outlined,
-                                  tone: _stats.notDownloadedPhotos > 0
-                                      ? ChipTone.warning
-                                      : ChipTone.neutral,
-                                  caption: 'Photos with no download',
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            _WeeklyCard(stats: _stats),
-                          ],
-                        ],
-                      ),
+            ? ListView(
+                children: [
+                  StateMessage(
+                    icon: Icons.cloud_off_rounded,
+                    title: 'Analytics unavailable',
+                    message: _error!,
+                    tone: ChipTone.danger,
+                    actionLabel: 'Try again',
+                    onAction: _load,
+                  ),
+                ],
+              )
+            : _events.isEmpty
+            ? ListView(
+                children: const [
+                  StateMessage(
+                    icon: Icons.insights_outlined,
+                    title: 'Nothing to measure yet',
+                    message:
+                        'Create an event and upload a gallery — delivery '
+                        'numbers appear as guests start downloading.',
+                  ),
+                ],
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+                children: [
+                  _EventPicker(
+                    events: _events,
+                    selected: _selected,
+                    onSelect: _loadStats,
+                  ),
+                  const SizedBox(height: 20),
+                  if (_loadingStats)
+                    const ShimmerBox(height: 180, radius: AppTokens.rLg)
+                  else ...[
+                    _CoverageCard(stats: _stats),
+                    const SizedBox(height: 16),
+                    StatGrid(
+                      tiles: [
+                        StatTile(
+                          label: 'Downloads today',
+                          value: _stats.todayDownloads,
+                          icon: Icons.today_rounded,
+                          caption: 'Since midnight UTC',
+                        ),
+                        StatTile(
+                          label: 'Downloads total',
+                          value: _stats.allTimeDownloads,
+                          icon: Icons.download_rounded,
+                          caption: 'All time',
+                        ),
+                        StatTile(
+                          label: 'Guests collected',
+                          value: _stats.uniqueGuestsDownloaded,
+                          icon: Icons.groups_rounded,
+                          tone: ChipTone.success,
+                          caption: 'Unique downloaders',
+                        ),
+                        StatTile(
+                          label: 'Never opened',
+                          value: _stats.notDownloadedPhotos,
+                          icon: Icons.visibility_off_outlined,
+                          tone: _stats.notDownloadedPhotos > 0
+                              ? ChipTone.warning
+                              : ChipTone.neutral,
+                          caption: 'Photos with no download',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    _WeeklyCard(stats: _stats),
+                  ],
+                ],
+              ),
       ),
     );
   }
@@ -277,8 +278,8 @@ class _CoverageCard extends StatelessWidget {
                 label: percent >= 70
                     ? 'Healthy'
                     : percent >= 35
-                        ? 'Partial'
-                        : 'Low',
+                    ? 'Partial'
+                    : 'Low',
                 tone: tone,
               ),
             ],
@@ -306,9 +307,9 @@ class _CoverageCard extends StatelessWidget {
             InfoBanner(
               message: percent == 0
                   ? 'No downloads yet. Guests are emailed automatically when '
-                      'matching finishes — re-share the QR link if turnout is low.'
+                        'matching finishes — re-share the QR link if turnout is low.'
                   : 'Some guests have not collected their photos. A reminder '
-                      'with the registration link usually lifts this.',
+                        'with the registration link usually lifts this.',
               icon: Icons.lightbulb_outline_rounded,
               tone: tone,
             ),

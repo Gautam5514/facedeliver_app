@@ -1,6 +1,7 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -11,23 +12,50 @@ import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/image_tools.dart';
+import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/guest_repository.dart';
 import '../../state/session_controller.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_field.dart';
-import '../../widgets/feedback.dart';
+import '../../widgets/google_button.dart';
 import '../../widgets/states.dart';
 import '../../widgets/surfaces.dart';
+import 'widgets/photo_wall.dart';
+import 'widgets/selfie_frame.dart';
 
-/// Guest registration: name, email, one selfie, explicit consent.
+/// Who is registering. [idToken] is set only when Google proved the address.
+typedef _Guest = ({String name, String email, String? idToken});
+
+/// Guest registration in two steps: who you are, then one selfie.
 ///
 /// This is the only screen that writes biometric data, so consent is a hard
-/// gate — the API rejects the request outright without it, and the UI says
-/// exactly what is collected before asking.
+/// gate: neither the camera nor the photo library opens before the notice has
+/// been accepted, and the API refuses a registration without it.
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key, required this.eventCode});
+  const RegisterScreen({
+    super.key,
+    required this.eventCode,
+    this.takeSelfie = _takeSelfie,
+  });
 
   final String eventCode;
+
+  /// The path of a selfie ready to send, or null if none was chosen.
+  /// Replaced in tests, which have no camera.
+  final Future<String?> Function(ImageSource source) takeSelfie;
+
+  static Future<String?> _takeSelfie(ImageSource source) async {
+    final picked = await ImagePicker().pickImage(
+      source: source,
+      preferredCameraDevice: CameraDevice.front,
+      // No imageQuality: it would compress the selfie twice.
+    );
+    if (picked == null) return null;
+    final selfie = await ImageTools.prepareSelfie(picked.path);
+    // The picker's own copy must not stay behind on the phone.
+    if (selfie != picked.path) await ImageTools.discard([picked.path]);
+    return selfie;
+  }
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -37,224 +65,282 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _email = TextEditingController();
-  final _picker = ImagePicker();
 
+  String _eventName = '';
+  bool _eventMissing = false;
+  _Guest? _guest;
+  bool _typing = false;
   String? _selfiePath;
   bool _consent = false;
   bool _busy = false;
-  bool _preparingSelfie = false;
+  bool _checking = false;
   String? _error;
-  String? _successMessage;
+  bool _done = false;
+  AuthResult? _session;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadEvent();
+  }
 
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
+    if (_selfiePath != null) ImageTools.discard([_selfiePath!]);
     super.dispose();
   }
 
-  Future<void> _captureSelfie(ImageSource source) async {
-    try {
-      final picked = await _picker.pickImage(
-        source: source,
-        preferredCameraDevice: CameraDevice.front,
-        imageQuality: 92,
-      );
-      if (picked == null) return;
-
-      setState(() => _preparingSelfie = true);
-      final prepared = await ImageTools.prepareSelfie(picked.path);
-
-      // Drop the previous attempt so retakes do not pile up in temp storage.
-      final previous = _selfiePath;
-      if (previous != null && previous != prepared) {
-        ImageTools.discard([previous]);
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _selfiePath = prepared;
-        _error = null;
-      });
-    } catch (_) {
-      if (mounted) {
-        showSnack(
-          context,
-          'Could not open the camera. Check app permissions.',
-          tone: SnackTone.danger,
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _preparingSelfie = false);
-    }
+  Future<void> _loadEvent() async {
+    final code = widget.eventCode.trim();
+    if (code.isEmpty) return;
+    final name = await context.read<GuestRepository>().eventName(code);
+    if (!mounted) return;
+    setState(() {
+      _eventName = name ?? '';
+      _eventMissing = name == null;
+    });
   }
 
-  Future<void> _submit() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-
-    if (_selfiePath == null) {
-      setState(() => _error = 'A selfie is required so we can find your photos.');
-      return;
-    }
-    if (!_consent) {
-      setState(() =>
-          _error = 'Please accept the privacy notice before we process your face data.');
-      return;
-    }
-
-    FocusScope.of(context).unfocus();
+  /// Runs [action] with the buttons disabled and shows what went wrong.
+  Future<void> _run(
+    Future<void> Function() action, {
+    required String fallback,
+  }) async {
     setState(() {
       _busy = true;
       _error = null;
     });
-
     try {
-      final message = await context.read<GuestRepository>().register(
-            name: _name.text,
-            email: _email.text,
-            eventCode: widget.eventCode,
-            selfiePath: _selfiePath!,
-          );
-      if (mounted) setState(() => _successMessage = message);
+      await action();
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      _error = error.message;
     } catch (_) {
-      if (mounted) {
-        setState(() => _error = 'Registration failed. Please try again.');
-      }
+      _error = fallback;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  /// Straight from success into the gallery — the guest already proved this
-  /// email is theirs by registering with it.
+  Future<void> _continueWithGoogle() => _run(() async {
+    final account = await context
+        .read<SessionController>()
+        .chooseGoogleAccount();
+    if (account == null) return;
+    _guest = (
+      name: account.name,
+      email: account.email,
+      idToken: account.idToken,
+    );
+  }, fallback: 'Google sign-in did not work. Please try again.');
+
+  void _continueWithEmail() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _error = null;
+      _guest = (
+        name: _name.text.trim(),
+        email: _email.text.trim().toLowerCase(),
+        idToken: null,
+      );
+    });
+  }
+
+  /// The next person agrees and is photographed for themselves.
+  void _changeGuest() => setState(() {
+    _guest = null;
+    _error = null;
+    _consent = false;
+    _dropSelfie();
+  });
+
+  Future<void> _pickSelfie(ImageSource source) async {
+    if (!_consent && !await _showPrivacyNotice()) return;
+    if (!mounted) return;
+    await _run(
+      () async {
+        final selfie = await widget.takeSelfie(source);
+        if (selfie == null) return;
+        _dropSelfie(); // so retakes do not pile up in temp storage
+        _selfiePath = selfie;
+      },
+      fallback:
+          'Could not open that. Allow camera and photo access in Settings.',
+    );
+  }
+
+  void _dropSelfie() {
+    final path = _selfiePath;
+    _selfiePath = null;
+    if (path != null) ImageTools.discard([path]);
+  }
+
+  Future<void> _submit() async {
+    final guest = _guest!;
+    _checking = true;
+    await _run(() async {
+      try {
+        _session = await context.read<GuestRepository>().register(
+          name: guest.name,
+          email: guest.email,
+          googleIdToken: guest.idToken,
+          eventCode: widget.eventCode,
+          selfiePath: _selfiePath!,
+        );
+        _done = true;
+      } on SelfieRejectedException {
+        _dropSelfie();
+        rethrow;
+      } on ApiException catch (error) {
+        // The Google proof expired: ask again, but keep the selfie.
+        if (error.isForbidden) _guest = null;
+        rethrow;
+      } finally {
+        _checking = false;
+      }
+    }, fallback: 'Registration failed. Please try again.');
+  }
+
+  /// Google proved the address, so the gallery opens at once. A typed address
+  /// proves nothing: unless they are already signed in with it, the guest
+  /// enters an emailed code first.
   ///
   /// Registration stays reachable while signed in (a guest may register for a
   /// second event), so the router does not bounce this route and the navigation
   /// has to be explicit.
-  Future<void> _openGallery() async {
-    setState(() => _busy = true);
-    try {
-      await context.read<SessionController>().signInAsGuest(_email.text);
-      if (mounted) context.go(Routes.gallery);
-    } on ApiException catch (error) {
-      if (mounted) {
-        setState(() => _busy = false);
-        showSnack(context, error.message, tone: SnackTone.danger);
-      }
+  Future<void> _openGallery() => _run(() async {
+    final session = context.read<SessionController>();
+    final registered = _session;
+    final email = _guest!.email;
+    if (registered != null) {
+      await session.openRegisteredSession(registered);
+    } else if (session.isAdmin || session.user?.email.toLowerCase() != email) {
+      if (session.isSignedIn) await session.signOut();
+      if (mounted) context.go(Routes.guestLogin, extra: email);
+      return;
     }
-  }
+    if (mounted) context.go(Routes.gallery);
+  }, fallback: 'Could not open your gallery. Please try again.');
 
   @override
   Widget build(BuildContext context) {
-    if (widget.eventCode.trim().isEmpty) return _missingEventCode();
-    if (_successMessage != null) return _success();
+    if (widget.eventCode.trim().isEmpty) {
+      return _notice(
+        title: 'No event code',
+        message:
+            'Scan the QR code shared by your organiser so we know which event '
+            'to register you for.',
+      );
+    }
+    if (_eventMissing) {
+      return _notice(
+        title: 'We could not find this event',
+        message:
+            'The code may be old or incomplete. Scan the QR code at the event '
+            'again, or ask the host for a new one.',
+      );
+    }
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: const BackButton(),
-        title: const Text('Register'),
+    final step = _done ? 2 : (_guest == null ? 0 : 1);
+    return PopScope(
+      // Back from the selfie returns to the first step, not to the scanner.
+      canPop: !_busy && step != 1,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_busy) _changeGuest();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.surface,
+        appBar: step == 1
+            ? AppBar(
+                backgroundColor: AppColors.surface,
+                leading: const BackButton(),
+                titleSpacing: 0,
+                title: Text('Now, one selfie', style: AppText.title),
+              )
+            : null,
+        body: AnimatedSwitcher(
+          duration: AppTokens.normal,
+          child: KeyedSubtree(
+            key: ValueKey(step),
+            child: switch (step) {
+              0 => _wallPage(_whoStep(), onBack: true),
+              1 => SafeArea(child: _selfieStep()),
+              _ => _wallPage(_doneStep(), badge: _selfieBadge()),
+            },
+          ),
+        ),
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    EventMonogram(label: widget.eventCode, size: 38),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+    );
+  }
+
+  /// Photos fill whatever the panel leaves free, so the buttons sit under the
+  /// thumb. The page scrolls when the keyboard or a small phone needs it to.
+  Widget _wallPage(Widget panel, {bool onBack = false, Widget? badge}) {
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: IntrinsicHeight(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 210),
+                      child: Stack(
+                        fit: StackFit.expand,
                         children: [
-                          Text('EVENT', style: AppText.eyebrow),
-                          const SizedBox(height: 3),
-                          Text(
-                            widget.eventCode,
-                            style: AppText.bodyStrong,
-                            overflow: TextOverflow.ellipsis,
+                          // Ends behind the panel's rounded top, so no photo
+                          // shows through the seam below it.
+                          const Positioned.fill(bottom: 8, child: PhotoWall()),
+                          const Align(
+                            alignment: Alignment.bottomCenter,
+                            child: SizedBox(
+                              height: 32,
+                              width: double.infinity,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: AppColors.surface,
+                                  borderRadius: BorderRadius.vertical(
+                                    top: Radius.circular(32),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
+                          if (onBack)
+                            Positioned(
+                              left: 16,
+                              top: MediaQuery.paddingOf(context).top + 8,
+                              child: AppIconButton(
+                                icon: Icons.arrow_back_rounded,
+                                tooltip: 'Back',
+                                onPressed: () =>
+                                    Navigator.of(context).maybePop(),
+                              ),
+                            ),
+                          if (badge != null)
+                            Positioned(left: 24, bottom: 10, child: badge),
                         ],
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                Text('Get your photos', style: AppText.display.copyWith(fontSize: 27)),
-                const SizedBox(height: 9),
-                Text(
-                  'One selfie teaches us your face. Every photo you appear in '
-                  'is delivered to you automatically — no searching.',
-                  style: AppText.body.copyWith(height: 1.6),
-                ),
-                const SizedBox(height: 24),
-                _SelfiePanel(
-                  path: _selfiePath,
-                  busy: _preparingSelfie,
-                  onCamera: () => _captureSelfie(ImageSource.camera),
-                  onGallery: () => _captureSelfie(ImageSource.gallery),
-                ),
-                const SizedBox(height: 22),
-                AppField(
-                  label: 'Your name',
-                  controller: _name,
-                  hint: 'Aarav Sharma',
-                  icon: Icons.person_outline_rounded,
-                  textCapitalization: TextCapitalization.words,
-                  autofillHints: const [AutofillHints.name],
-                  textInputAction: TextInputAction.next,
-                  validator: (value) => Validate.required(value, field: 'Name'),
-                ),
-                const SizedBox(height: 16),
-                AppField(
-                  label: 'Email address',
-                  controller: _email,
-                  hint: 'you@example.com',
-                  icon: Icons.alternate_email_rounded,
-                  keyboardType: TextInputType.emailAddress,
-                  autofillHints: const [AutofillHints.email],
-                  textInputAction: TextInputAction.done,
-                  validator: Validate.email,
-                  helper: 'We email you the moment your photos are ready.',
-                ),
-                const SizedBox(height: 20),
-                _ConsentRow(
-                  value: _consent,
-                  onChanged: (value) => setState(() {
-                    _consent = value;
-                    if (value) _error = null;
-                  }),
-                  onReadNotice: _showPrivacyNotice,
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: 16),
-                  InfoBanner(
-                    message: _error!,
-                    icon: Icons.error_outline_rounded,
-                    tone: ChipTone.danger,
+                  ),
+                  ColoredBox(
+                    color: AppColors.surface,
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                        child: panel,
+                      ),
+                    ),
                   ),
                 ],
-                const SizedBox(height: 20),
-                AppButton(
-                  label: 'Register with this selfie',
-                  icon: Icons.auto_awesome_rounded,
-                  busy: _busy,
-                  onPressed: _submit,
-                ),
-                const SizedBox(height: 14),
-                Center(
-                  child: Text(
-                    'Face data is permanently deleted '
-                    '${AppConfig.retentionDays} days after the event.',
-                    style: AppText.micro,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -262,81 +348,315 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  Widget _missingEventCode() {
+  Widget _notice({required String title, required String message}) {
     return Scaffold(
       appBar: AppBar(leading: const BackButton()),
       body: StateMessage(
         icon: Icons.qr_code_2_rounded,
-        title: 'No event code',
-        message:
-            'Scan the QR code shared by your organiser so we know which event '
-            'to register you for.',
+        title: title,
+        message: message,
         actionLabel: 'Open scanner',
         onAction: () => context.pushReplacement(Routes.scan),
       ),
     );
   }
 
-  Widget _success() {
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Spacer(),
-              Container(
-                width: 62,
-                height: 62,
-                decoration: BoxDecoration(
-                  color: AppColors.successSoft,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.successBorder),
-                ),
-                child: const Icon(
-                  Icons.check_rounded,
-                  size: 30,
-                  color: AppColors.success,
-                ),
-              ),
-              const SizedBox(height: 22),
-              Text('YOU ARE REGISTERED', style: AppText.eyebrow),
-              const SizedBox(height: 8),
-              Text("You're all set", style: AppText.display),
-              const SizedBox(height: 12),
-              Text(_successMessage!, style: AppText.body.copyWith(height: 1.6)),
-              const SizedBox(height: 20),
-              const InfoBanner(
-                title: 'What happens next',
-                message:
-                    'Matching runs automatically as the organiser uploads. '
-                    'You will get an email the moment your photos are ready — '
-                    'and they will already be waiting in your gallery.',
-                icon: Icons.bolt_rounded,
-              ),
-              const Spacer(),
-              AppButton(
-                label: 'Open my gallery',
-                icon: Icons.photo_library_rounded,
-                busy: _busy,
-                onPressed: _openGallery,
-              ),
-              const SizedBox(height: 10),
-              AppButton(
-                label: 'Register another guest',
-                tone: AppButtonTone.ghost,
-                onPressed: () => context.pushReplacement(Routes.scan),
-              ),
-            ],
+  Widget _errorBanner() => _error == null
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: InfoBanner(
+            message: _error!,
+            icon: Icons.error_outline_rounded,
+            tone: ChipTone.danger,
+          ),
+        );
+
+  Widget _whoStep() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Your photos from',
+          style: AppText.bodyStrong.copyWith(
+            fontSize: 15,
+            color: AppColors.muted,
           ),
         ),
+        const SizedBox(height: 2),
+        Text(
+          _eventName,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: AppText.display.copyWith(fontSize: 36, height: 1.1),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Take one selfie and we will find every photo you are in.',
+          style: AppText.body.copyWith(fontSize: 15, height: 1.6),
+        ),
+        const SizedBox(height: 22),
+        _errorBanner(),
+        GoogleButton(dark: true, onPressed: _busy ? null : _continueWithGoogle),
+        const SizedBox(height: 12),
+        if (_typing)
+          _emailForm()
+        else
+          AppButton(
+            label: 'Continue with email',
+            icon: Icons.mail_outline_rounded,
+            tone: AppButtonTone.neutral,
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                    _typing = true;
+                    _error = null;
+                  }),
+          ),
+        const SizedBox(height: 16),
+        Text(
+          'Use the same account later to see your photos.',
+          textAlign: TextAlign.center,
+          style: AppText.caption,
+        ),
+      ],
+    );
+  }
+
+  Widget _emailForm() {
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 8),
+          AppField(
+            label: 'Your name',
+            controller: _name,
+            icon: Icons.person_outline_rounded,
+            textCapitalization: TextCapitalization.words,
+            autofillHints: const [AutofillHints.name],
+            textInputAction: TextInputAction.next,
+            validator: (value) => Validate.required(value, field: 'Name'),
+          ),
+          const SizedBox(height: 16),
+          AppField(
+            label: 'Email address',
+            controller: _email,
+            icon: Icons.alternate_email_rounded,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            textInputAction: TextInputAction.done,
+            validator: Validate.email,
+            onSubmitted: (_) => _continueWithEmail(),
+            helper:
+                'Check the spelling. We email a code here when you open your '
+                'photos.',
+          ),
+          const SizedBox(height: 18),
+          AppButton(
+            label: 'Continue',
+            tone: AppButtonTone.neutral,
+            onPressed: _busy ? null : _continueWithEmail,
+          ),
+        ],
       ),
     );
   }
 
-  void _showPrivacyNotice() {
-    showModalBottomSheet<void>(
+  Widget _selfieStep() {
+    final guest = _guest!;
+    final hasSelfie = _selfiePath != null;
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Avatar(label: guest.name),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            guest.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.bodyStrong,
+                          ),
+                          Text(
+                            guest.email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption,
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _busy ? null : _changeGuest,
+                      child: Text('Change', style: AppText.bodyStrong),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                SelfieFrame(path: _selfiePath, checking: _checking),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+          child: Column(
+            children: [
+              _errorBanner(),
+              AppButton(
+                label: hasSelfie ? 'Get my photos' : 'Take a selfie',
+                icon: hasSelfie
+                    ? Icons.auto_awesome_rounded
+                    : Icons.camera_alt_rounded,
+                busy: _busy,
+                onPressed: hasSelfie
+                    ? _submit
+                    : () => _pickSelfie(ImageSource.camera),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  if (hasSelfie) ...[
+                    Expanded(
+                      child: AppButton(
+                        label: 'Retake',
+                        icon: Icons.replay_rounded,
+                        tone: AppButtonTone.neutral,
+                        onPressed: _busy
+                            ? null
+                            : () => _pickSelfie(ImageSource.camera),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: AppButton(
+                      label: hasSelfie ? 'Upload' : 'Upload a photo',
+                      icon: Icons.photo_outlined,
+                      tone: AppButtonTone.neutral,
+                      onPressed: _busy
+                          ? null
+                          : () => _pickSelfie(ImageSource.gallery),
+                    ),
+                  ),
+                ],
+              ),
+              TextButton.icon(
+                onPressed: _showPrivacyNotice,
+                icon: Icon(
+                  Icons.verified_user_outlined,
+                  size: 15,
+                  color: _consent ? AppColors.success : AppColors.muted,
+                ),
+                label: Text(
+                  _consent
+                      ? 'You agreed to the privacy notice. Read'
+                      : 'Used only to find your photos, then deleted. Read',
+                  style: AppText.caption,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _selfieBadge() {
+    return SizedBox.square(
+      dimension: 120,
+      child: Stack(
+        clipBehavior: Clip.none,
+        fit: StackFit.expand,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(34),
+              boxShadow: AppColors.cardShadow,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(29),
+              child: Image.file(
+                File(_selfiePath!),
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) =>
+                    const ColoredBox(color: AppColors.surfaceAlt),
+              ),
+            ),
+          ),
+          Positioned(
+            right: -8,
+            bottom: -8,
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: wallAccent,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.surface, width: 4),
+              ),
+              child: const Icon(Icons.check_rounded, size: 21),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _doneStep() {
+    final guest = _guest!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 22),
+        Text(
+          "You're in, ${guest.name.split(' ').first}",
+          style: AppText.display.copyWith(fontSize: 34),
+        ),
+        const SizedBox(height: 10),
+        Text.rich(
+          TextSpan(
+            text:
+                'We will email you when your photos are ready. '
+                'To see them any time, sign in with ',
+            children: [TextSpan(text: guest.email, style: AppText.bodyStrong)],
+          ),
+          style: AppText.body.copyWith(fontSize: 15, height: 1.6),
+        ),
+        const SizedBox(height: 26),
+        _errorBanner(),
+        AppButton(
+          label: 'Open my gallery',
+          icon: Icons.photo_library_rounded,
+          busy: _busy,
+          onPressed: _openGallery,
+        ),
+        const SizedBox(height: 12),
+        AppButton(
+          label: 'Register another guest',
+          tone: AppButtonTone.neutral,
+          onPressed: _busy ? null : () => context.pushReplacement(Routes.scan),
+        ),
+      ],
+    );
+  }
+
+  /// True once the guest has agreed.
+  Future<bool> _showPrivacyNotice() async {
+    final agreed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
@@ -347,37 +667,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('PRIVACY NOTICE', style: AppText.eyebrow),
-                const SizedBox(height: 6),
-                Text(
-                  'What we collect and why',
-                  style: AppText.title.copyWith(fontSize: 19),
-                ),
+                Text('Before we use your face', style: AppText.title),
                 const SizedBox(height: 18),
                 for (final item in const [
                   (
                     'What we collect',
                     'A photo of your face, plus a mathematical face descriptor '
-                        'used only for photo matching.'
+                        'used only for photo matching.',
                   ),
                   (
                     'Why',
-                    'To find and deliver your event photos. Nothing else, ever.'
+                    'To find and deliver your event photos. Nothing else, ever.',
                   ),
                   (
                     'Where it is stored',
-                    'Your selfie is stored on Cloudinary; the face descriptor '
-                        'stays in our database.'
+                    'Your selfie is stored on Cloudflare; the '
+                        'face descriptor stays in our database.',
                   ),
                   (
                     'Retention',
                     'All face data is permanently deleted '
-                        '${AppConfig.retentionDays} days after the event.'
+                        '${AppConfig.retentionDays} days after the event.',
                   ),
                   (
                     'Your rights',
                     'Delete everything instantly from your gallery at any time, '
-                        'or email ${AppConfig.supportEmail}.'
+                        'or email ${AppConfig.supportEmail}.',
                   ),
                 ])
                   Padding(
@@ -399,15 +714,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                 const SizedBox(height: 8),
                 AppButton(
-                  label: 'I understand and accept',
-                  icon: Icons.verified_user_rounded,
-                  onPressed: () {
-                    Navigator.of(sheetContext).pop();
-                    setState(() {
-                      _consent = true;
-                      _error = null;
-                    });
-                  },
+                  label: _consent ? 'Done' : 'I agree, continue',
+                  onPressed: () => Navigator.of(sheetContext).pop(true),
                 ),
               ],
             ),
@@ -415,222 +723,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
       ),
     );
-  }
-}
-
-/// Selfie capture surface — dark so the preview reads like a viewfinder.
-class _SelfiePanel extends StatelessWidget {
-  const _SelfiePanel({
-    required this.path,
-    required this.busy,
-    required this.onCamera,
-    required this.onGallery,
-  });
-
-  final String? path;
-  final bool busy;
-  final VoidCallback onCamera;
-  final VoidCallback onGallery;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        AspectRatio(
-          aspectRatio: 4 / 5,
-          child: Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: AppColors.night,
-              borderRadius: BorderRadius.circular(AppTokens.rXl),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: busy
-                ? const Center(
-                    child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation(Colors.white),
-                      ),
-                    ),
-                  )
-                : path == null
-                    ? _placeholder()
-                    : Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Image.file(File(path!), fit: BoxFit.cover),
-                          Positioned(
-                            left: 12,
-                            top: 12,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.success,
-                                borderRadius:
-                                    BorderRadius.circular(AppTokens.rPill),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.check_rounded,
-                                    size: 13,
-                                    color: Colors.white,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    'Captured',
-                                    style: AppText.micro.copyWith(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: AppButton(
-                label: path == null ? 'Take selfie' : 'Retake',
-                icon: Icons.camera_alt_rounded,
-                tone: path == null
-                    ? AppButtonTone.primary
-                    : AppButtonTone.neutral,
-                size: AppButtonSize.compact,
-                onPressed: onCamera,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: AppButton(
-                label: 'Choose photo',
-                icon: Icons.photo_outlined,
-                tone: AppButtonTone.neutral,
-                size: AppButtonSize.compact,
-                onPressed: onGallery,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _placeholder() {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.face_retouching_natural_rounded,
-            size: 40,
-            color: Colors.white.withValues(alpha: 0.5),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'Take a clear selfie',
-            style: AppText.bodyStrong.copyWith(color: Colors.white),
-          ),
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 34),
-            child: Text(
-              'Good light, face straight on, no sunglasses or masks.',
-              textAlign: TextAlign.center,
-              style: AppText.caption.copyWith(
-                color: AppColors.nightMuted,
-                height: 1.5,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ConsentRow extends StatelessWidget {
-  const _ConsentRow({
-    required this.value,
-    required this.onChanged,
-    required this.onReadNotice,
-  });
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final VoidCallback onReadNotice;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: value ? AppColors.successSoft : AppColors.warningSoft,
-        borderRadius: BorderRadius.circular(AppTokens.rMd),
-        border: Border.all(
-          color: value ? AppColors.successBorder : AppColors.warningBorder,
-        ),
-      ),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => onChanged(!value),
-            child: AnimatedContainer(
-              duration: AppTokens.fast,
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                color: value ? AppColors.success : Colors.transparent,
-                borderRadius: BorderRadius.circular(7),
-                border: Border.all(
-                  color: value ? AppColors.success : AppColors.warning,
-                  width: 2,
-                ),
-              ),
-              child: value
-                  ? const Icon(Icons.check_rounded,
-                      size: 14, color: Colors.white)
-                  : null,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: GestureDetector(
-              onTap: () => onChanged(!value),
-              child: Text(
-                'I consent to my face data being processed to find my photos.',
-                style: AppText.caption.copyWith(
-                  color: value ? AppColors.success : AppColors.warning,
-                  height: 1.45,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          GestureDetector(
-            onTap: onReadNotice,
-            child: Text(
-              'READ',
-              style: AppText.eyebrow.copyWith(
-                color: value ? AppColors.success : AppColors.warning,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    if (agreed == true && mounted) setState(() => _consent = true);
+    return agreed == true;
   }
 }

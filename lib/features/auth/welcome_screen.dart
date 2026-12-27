@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/config/app_config.dart';
@@ -75,11 +75,11 @@ class WelcomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     _RoleCard(
-                      eyebrow: 'For organisers',
-                      title: 'Manage my events',
+                      eyebrow: 'For anyone with photos',
+                      title: 'Share photos',
                       description:
-                          'Upload galleries, track delivery, and let '
-                          'matching reach every guest.',
+                          'Create an event, upload your photos and send one '
+                          'link. Everyone gets the photos they are in.',
                       icon: Icons.camera_alt_rounded,
                       primary: false,
                       onTap: () => context.push(Routes.adminAuth),

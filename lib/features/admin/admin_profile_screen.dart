@@ -1,11 +1,13 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/image_tools.dart';
@@ -61,9 +63,9 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
     setState(() => _saving = true);
     try {
       await context.read<SessionController>().updateProfile(
-            name: _name.text,
-            profileImagePath: _newImagePath,
-          );
+        name: _name.text,
+        profileImagePath: _newImagePath,
+      );
       if (!mounted) return;
       setState(() => _newImagePath = null);
       showSnack(context, 'Profile updated.', tone: SnackTone.success);
@@ -71,8 +73,11 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
       if (mounted) showSnack(context, error.message, tone: SnackTone.danger);
     } catch (_) {
       if (mounted) {
-        showSnack(context, 'Could not save your profile.',
-            tone: SnackTone.danger);
+        showSnack(
+          context,
+          'Could not save your profile.',
+          tone: SnackTone.danger,
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -84,7 +89,7 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
       context,
       title: 'Sign out',
       message:
-          'You will need your email and password to sign back in. Events, '
+          'You can sign back in with your email or Google. Events, '
           'photos and guests are unaffected.',
       confirmLabel: 'Sign out',
       icon: Icons.logout_rounded,
@@ -96,12 +101,10 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<SessionController>().user;
+    final hasPassword = user?.hasPassword ?? true;
 
     return Scaffold(
-      appBar: AppBar(
-        leading: const BackButton(),
-        title: const Text('Profile'),
-      ),
+      appBar: AppBar(leading: const BackButton(), title: const Text('Profile')),
       body: Form(
         key: _formKey,
         child: ListView(
@@ -122,14 +125,17 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                           border: Border.all(color: AppColors.border, width: 3),
                         ),
                         child: _newImagePath != null
-                            ? Image.file(File(_newImagePath!), fit: BoxFit.cover)
+                            ? Image.file(
+                                File(_newImagePath!),
+                                fit: BoxFit.cover,
+                              )
                             : user?.profileImageUrl != null
-                                ? Image.network(
-                                    user!.profileImageUrl!,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => _initial(user),
-                                  )
-                                : _initial(user),
+                            ? Image.network(
+                                user!.profileImageUrl!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => _initial(user),
+                              )
+                            : _initial(user),
                       ),
                       Positioned(
                         right: 0,
@@ -159,7 +165,7 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
                   Text(user?.email ?? '', style: AppText.caption),
                   const SizedBox(height: 8),
                   const StatusChip(
-                    label: 'Organiser',
+                    label: 'Host',
                     tone: ChipTone.ink,
                     icon: Icons.verified_rounded,
                   ),
@@ -170,7 +176,7 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
             AppField(
               label: 'Display name',
               controller: _name,
-              hint: 'Your studio or full name',
+              hint: 'Your name',
               icon: Icons.person_outline_rounded,
               textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.done,
@@ -185,15 +191,41 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
               onPressed: _save,
             ),
             const SizedBox(height: 30),
+            const SectionHeading(eyebrow: 'Security', title: 'Password'),
+            const SizedBox(height: 14),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasPassword
+                        ? 'Changing it signs you out on every other device.'
+                        : 'You sign in with Google. Set a password to also '
+                              'sign in with your email.',
+                    style: AppText.caption.copyWith(height: 1.5),
+                  ),
+                  const SizedBox(height: 14),
+                  AppButton(
+                    label: hasPassword ? 'Change password' : 'Set a password',
+                    icon: Icons.lock_outline_rounded,
+                    tone: AppButtonTone.neutral,
+                    onPressed: () => hasPassword
+                        ? context.push(Routes.changePassword)
+                        : context.push(
+                            Routes.forgotPassword,
+                            extra: user?.email,
+                          ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 30),
             const SectionHeading(eyebrow: 'About', title: 'This workspace'),
             const SizedBox(height: 14),
             AppCard(
               child: Column(
                 children: [
-                  _InfoRow(
-                    label: 'Email',
-                    value: user?.email ?? '—',
-                  ),
+                  _InfoRow(label: 'Email', value: user?.email ?? '—'),
                   const Divider(height: 22),
                   _InfoRow(
                     label: 'Data retention',

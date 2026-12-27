@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -109,7 +109,11 @@ class _GuestAccountScreenState extends State<GuestAccountScreen> {
           AppCard(
             child: Row(
               children: [
-                Avatar(label: user?.name ?? 'Guest', size: 48),
+                Avatar(
+                  label: user?.name ?? 'Guest',
+                  imageUrl: user?.profileImageUrl,
+                  size: 48,
+                ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -222,11 +226,7 @@ class _GuestAccountScreenState extends State<GuestAccountScreen> {
 }
 
 class _FactRow extends StatelessWidget {
-  const _FactRow({
-    required this.icon,
-    required this.title,
-    required this.body,
-  });
+  const _FactRow({required this.icon, required this.title, required this.body});
 
   final IconData icon;
   final String title;

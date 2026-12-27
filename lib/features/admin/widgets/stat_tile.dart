@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
@@ -57,7 +57,10 @@ class StatTile extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Text(Format.count(value), style: AppText.metric.copyWith(fontSize: 25)),
+          Text(
+            Format.count(value),
+            style: AppText.metric.copyWith(fontSize: 25),
+          ),
           if (caption != null) ...[
             const SizedBox(height: 5),
             Text(

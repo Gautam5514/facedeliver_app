@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/auth/google_auth_service.dart';
 import '../core/network/api_client.dart';
 import '../core/storage/session_store.dart';
 import '../data/models/app_user.dart';
@@ -12,7 +13,7 @@ enum SessionStatus { booting, signedOut, signedIn }
 /// The router listens to this, so every sign-in, sign-out and expiry
 /// redirects automatically instead of each screen navigating by hand.
 class SessionController extends ChangeNotifier {
-  SessionController(this._api, this._auth, this._store) {
+  SessionController(this._api, this._auth, this._store, this._google) {
     _api.tokenProvider = () => _token;
     _api.onUnauthorized = _handleUnauthorized;
   }
@@ -20,6 +21,7 @@ class SessionController extends ChangeNotifier {
   final ApiClient _api;
   final AuthRepository _auth;
   final SessionStore _store;
+  final GoogleAuthService _google;
 
   SessionStatus _status = SessionStatus.booting;
   AppUser? _user;
@@ -42,8 +44,14 @@ class SessionController extends ChangeNotifier {
     _set(SessionStatus.signedIn, stored.user, stored.token);
   }
 
-  Future<void> signInAsGuest(String email) async {
-    final result = await _auth.guestLogin(email);
+  Future<String> requestGuestCode(String email) =>
+      _auth.requestGuestCode(email);
+
+  Future<void> signInAsGuest({
+    required String email,
+    required String code,
+  }) async {
+    final result = await _auth.guestLogin(email: email, code: code);
     await _persist(result);
   }
 
@@ -55,20 +63,65 @@ class SessionController extends ChangeNotifier {
     await _persist(result);
   }
 
+  Future<String> requestPasswordReset(String email) =>
+      _auth.requestPasswordReset(email);
+
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String password,
+  }) async {
+    final result = await _auth.resetPassword(
+      email: email,
+      code: code,
+      password: password,
+    );
+    await _persist(result);
+  }
+
+  Future<void> changePassword({
+    required String current,
+    required String next,
+  }) async {
+    final result = await _auth.changePassword(current: current, next: next);
+    await _persist(result);
+  }
+
+  Future<String> requestSignupCode(String email) =>
+      _auth.requestSignupCode(email);
+
   Future<void> signUpAsAdmin({
     required String name,
     required String email,
     required String password,
-    required String inviteCode,
+    required String code,
   }) async {
     final result = await _auth.adminSignup(
       name: name,
       email: email,
       password: password,
-      inviteCode: inviteCode,
+      code: code,
     );
     await _persist(result);
   }
+
+  /// Does nothing if the person closes Google's account chooser.
+  Future<void> signInWithGoogle({required bool asAdmin}) async {
+    final account = await _google.requestAccount();
+    if (account == null) return;
+    final result = await _auth.googleLogin(
+      idToken: account.idToken,
+      asAdmin: asAdmin,
+    );
+    await _persist(result);
+  }
+
+  /// Only asks who the guest is; registering is what signs them in. Null if
+  /// they close Google's account chooser.
+  Future<GoogleAccount?> chooseGoogleAccount() => _google.requestAccount();
+
+  /// Starts the session the API issued with a Google registration.
+  Future<void> openRegisteredSession(AuthResult session) => _persist(session);
 
   Future<void> updateProfile({
     required String name,

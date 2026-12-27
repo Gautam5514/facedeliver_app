@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/router/app_router.dart';
@@ -12,32 +12,33 @@ class AdminShell extends StatelessWidget {
   final String location;
   final Widget child;
 
-  static const _tabs = <({String path, IconData icon, IconData active, String label})>[
-    (
-      path: Routes.adminDashboard,
-      icon: Icons.dashboard_outlined,
-      active: Icons.dashboard_rounded,
-      label: 'Home',
-    ),
-    (
-      path: Routes.adminEvents,
-      icon: Icons.event_outlined,
-      active: Icons.event_rounded,
-      label: 'Events',
-    ),
-    (
-      path: Routes.adminAnalytics,
-      icon: Icons.insights_outlined,
-      active: Icons.insights_rounded,
-      label: 'Delivery',
-    ),
-    (
-      path: Routes.adminBilling,
-      icon: Icons.credit_card_outlined,
-      active: Icons.credit_card_rounded,
-      label: 'Billing',
-    ),
-  ];
+  static const _tabs =
+      <({String path, IconData icon, IconData active, String label})>[
+        (
+          path: Routes.adminDashboard,
+          icon: Icons.dashboard_outlined,
+          active: Icons.dashboard_rounded,
+          label: 'Home',
+        ),
+        (
+          path: Routes.adminEvents,
+          icon: Icons.event_outlined,
+          active: Icons.event_rounded,
+          label: 'Events',
+        ),
+        (
+          path: Routes.adminAnalytics,
+          icon: Icons.insights_outlined,
+          active: Icons.insights_rounded,
+          label: 'Delivery',
+        ),
+        (
+          path: Routes.adminBilling,
+          icon: Icons.credit_card_outlined,
+          active: Icons.credit_card_rounded,
+          label: 'Billing',
+        ),
+      ];
 
   @override
   Widget build(BuildContext context) {

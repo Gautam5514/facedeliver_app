@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -70,9 +70,9 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
 
     try {
       final event = await context.read<AdminRepository>().createEvent(
-            name: _name.text,
-            code: _code.text,
-          );
+        name: _name.text,
+        code: _code.text,
+      );
       if (mounted) Navigator.of(context).pop(event);
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);

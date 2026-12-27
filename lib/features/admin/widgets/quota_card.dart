@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
@@ -29,16 +29,8 @@ class QuotaCard extends StatelessWidget {
     final percent = billing.usagePercent;
 
     final (tone, accent, headline) = switch (percent) {
-      >= 90 => (
-          ChipTone.danger,
-          AppColors.danger,
-          'Almost out of capacity',
-        ),
-      >= 70 => (
-          ChipTone.warning,
-          AppColors.warning,
-          'Capacity getting tight',
-        ),
+      >= 90 => (ChipTone.danger, AppColors.danger, 'Almost out of capacity'),
+      >= 70 => (ChipTone.warning, AppColors.warning, 'Capacity getting tight'),
       _ => (ChipTone.success, AppColors.success, 'Capacity is healthy'),
     };
 

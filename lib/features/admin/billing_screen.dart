@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 
@@ -89,7 +89,9 @@ class _BillingScreenState extends State<BillingScreen> {
     final user = context.read<SessionController>().user;
 
     try {
-      final order = await context.read<BillingRepository>().createOrder(plan.code);
+      final order = await context.read<BillingRepository>().createOrder(
+        plan.code,
+      );
 
       if (order.razorpayKeyId.isEmpty) {
         throw ApiException('Payments are not configured. Contact support.');
@@ -101,7 +103,8 @@ class _BillingScreenState extends State<BillingScreen> {
         'currency': order.currency,
         'order_id': order.orderId,
         'name': AppConfig.appName,
-        'description': '${plan.name} · ${Format.count(plan.uploadLimit)} uploads',
+        'description':
+            '${plan.name} · ${Format.count(plan.uploadLimit)} uploads',
         'prefill': {
           if (user != null) 'email': user.email,
           if (user != null) 'name': user.name,
@@ -147,10 +150,10 @@ class _BillingScreenState extends State<BillingScreen> {
 
     try {
       await context.read<BillingRepository>().verifyPayment(
-            orderId: orderId,
-            paymentId: paymentId,
-            signature: signature,
-          );
+        orderId: orderId,
+        paymentId: paymentId,
+        signature: signature,
+      );
       if (!mounted) return;
       showSnack(
         context,
@@ -180,7 +183,10 @@ class _BillingScreenState extends State<BillingScreen> {
   void _onExternalWallet(ExternalWalletResponse response) {
     if (!mounted) return;
     setState(() => _checkingOut = false);
-    showSnack(context, 'Continuing in ${response.walletName ?? 'your wallet'}…');
+    showSnack(
+      context,
+      'Continuing in ${response.walletName ?? 'your wallet'}…',
+    );
   }
 
   @override
@@ -211,55 +217,55 @@ class _BillingScreenState extends State<BillingScreen> {
                 child: SkeletonList(count: 4, height: 130),
               )
             : _error != null
-                ? ListView(
-                    children: [
-                      StateMessage(
-                        icon: Icons.cloud_off_rounded,
-                        title: 'Billing unavailable',
-                        message: _error!,
-                        tone: ChipTone.danger,
-                        actionLabel: 'Try again',
-                        onAction: _load,
-                      ),
-                    ],
-                  )
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 36),
-                    children: [
-                      QuotaCard(billing: _billing),
-                      const SizedBox(height: 24),
-                      SectionHeading(
-                        eyebrow: 'Plans',
-                        title: _billing.hasPlan
-                            ? 'Change your plan'
-                            : 'Choose a plan',
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'One subscription covers every event you own. Upload '
-                        'capacity resets at the start of each billing period.',
-                        style: AppText.caption.copyWith(height: 1.55),
-                      ),
-                      const SizedBox(height: 16),
-                      for (final plan in _plans)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _PlanCard(
-                            plan: plan,
-                            isCurrent: plan.code == currentCode,
-                            busy: _checkingOut,
-                            onSelect: () => _startCheckout(plan),
-                          ),
-                        ),
-                      const SizedBox(height: 8),
-                      const InfoBanner(
-                        message:
-                            'Payments are processed by Razorpay. Your card '
-                            'details never touch FaceDeliver’s servers.',
-                        icon: Icons.lock_outline_rounded,
-                      ),
-                    ],
+            ? ListView(
+                children: [
+                  StateMessage(
+                    icon: Icons.cloud_off_rounded,
+                    title: 'Billing unavailable',
+                    message: _error!,
+                    tone: ChipTone.danger,
+                    actionLabel: 'Try again',
+                    onAction: _load,
                   ),
+                ],
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 36),
+                children: [
+                  QuotaCard(billing: _billing),
+                  const SizedBox(height: 24),
+                  SectionHeading(
+                    eyebrow: 'Plans',
+                    title: _billing.hasPlan
+                        ? 'Change your plan'
+                        : 'Choose a plan',
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'One subscription covers every event you own. Upload '
+                    'capacity resets at the start of each billing period.',
+                    style: AppText.caption.copyWith(height: 1.55),
+                  ),
+                  const SizedBox(height: 16),
+                  for (final plan in _plans)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _PlanCard(
+                        plan: plan,
+                        isCurrent: plan.code == currentCode,
+                        busy: _checkingOut,
+                        onSelect: () => _startCheckout(plan),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  const InfoBanner(
+                    message:
+                        'Payments are processed by Razorpay. Your card '
+                        'details never touch FaceDeliver’s servers.',
+                    icon: Icons.lock_outline_rounded,
+                  ),
+                ],
+              ),
       ),
     );
   }

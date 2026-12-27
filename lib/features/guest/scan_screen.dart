@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -71,10 +71,8 @@ class _ScanScreenState extends State<ScanScreen> {
           MobileScanner(
             controller: _controller,
             onDetect: _onDetect,
-            errorBuilder: (context, error) => _ScannerError(
-              error: error,
-              onManualEntry: _enterCodeManually,
-            ),
+            errorBuilder: (context, error) =>
+                _ScannerError(error: error, onManualEntry: _enterCodeManually),
           ),
 
           // Dim everything outside the reticle so the eye goes straight to it.
@@ -130,16 +128,20 @@ class _ScanScreenState extends State<ScanScreen> {
                       Text(
                         'Point at the organiser’s QR code',
                         textAlign: TextAlign.center,
-                        style: AppText.title
-                            .copyWith(fontSize: 19, color: Colors.white),
+                        style: AppText.title.copyWith(
+                          fontSize: 19,
+                          color: Colors.white,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         'It is usually printed on the entrance signage or '
                         'shared in your event group.',
                         textAlign: TextAlign.center,
-                        style: AppText.caption
-                            .copyWith(color: AppColors.nightMuted, height: 1.55),
+                        style: AppText.caption.copyWith(
+                          color: AppColors.nightMuted,
+                          height: 1.55,
+                        ),
                       ),
                       const SizedBox(height: 22),
                       AppButton(
@@ -254,18 +256,23 @@ class _ScannerError extends StatelessWidget {
                 deniedPermission
                     ? 'Camera access is off'
                     : 'Camera unavailable',
-                style: AppText.title.copyWith(fontSize: 18, color: Colors.white),
+                style: AppText.title.copyWith(
+                  fontSize: 18,
+                  color: Colors.white,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 deniedPermission
                     ? 'Allow camera access in Settings to scan the event QR '
-                        'code, or type the code instead.'
+                          'code, or type the code instead.'
                     : 'We could not start the camera on this device. You can '
-                        'still type the event code.',
+                          'still type the event code.',
                 textAlign: TextAlign.center,
-                style: AppText.caption
-                    .copyWith(color: AppColors.nightMuted, height: 1.55),
+                style: AppText.caption.copyWith(
+                  color: AppColors.nightMuted,
+                  height: 1.55,
+                ),
               ),
               const SizedBox(height: 24),
               AppButton(
@@ -328,7 +335,10 @@ class _ManualCodeSheetState extends State<_ManualCodeSheet> {
         children: [
           Text('EVENT CODE', style: AppText.eyebrow),
           const SizedBox(height: 6),
-          Text('Enter it manually', style: AppText.title.copyWith(fontSize: 19)),
+          Text(
+            'Enter it manually',
+            style: AppText.title.copyWith(fontSize: 19),
+          ),
           const SizedBox(height: 8),
           Text(
             'The code appears under the QR on your event signage — you can '

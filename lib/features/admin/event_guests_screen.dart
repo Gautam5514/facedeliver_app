@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -31,7 +31,8 @@ class _EventGuestsScreenState extends State<EventGuestsScreen> {
   }
 
   List<EventGuest> get _visible {
-    final guests = [...widget.event.guests]..sort((a, b) {
+    final guests = [...widget.event.guests]
+      ..sort((a, b) {
         final aDate = a.registeredAt;
         final bDate = b.registeredAt;
         if (aDate == null || bDate == null) return 0;
@@ -41,9 +42,11 @@ class _EventGuestsScreenState extends State<EventGuestsScreen> {
     if (_query.isEmpty) return guests;
     final needle = _query.toLowerCase();
     return guests
-        .where((guest) =>
-            guest.name.toLowerCase().contains(needle) ||
-            guest.email.toLowerCase().contains(needle))
+        .where(
+          (guest) =>
+              guest.name.toLowerCase().contains(needle) ||
+              guest.email.toLowerCase().contains(needle),
+        )
         .toList(growable: false);
   }
 

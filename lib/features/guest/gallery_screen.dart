@@ -1,5 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -10,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/gallery_models.dart';
 import '../../data/repositories/guest_repository.dart';
+import '../../state/session_controller.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/feedback.dart';
 import '../../widgets/states.dart';
@@ -26,8 +27,9 @@ class GalleryScreen extends StatefulWidget {
 }
 
 class _GalleryScreenState extends State<GalleryScreen> {
-  late final GalleryController _controller =
-      GalleryController(context.read<GuestRepository>())..load();
+  late final GalleryController _controller = GalleryController(
+    context.read<GuestRepository>(),
+  )..load();
 
   @override
   void dispose() {
@@ -40,10 +42,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
       final path = await _controller.downloadArchive();
       if (!mounted) return;
       await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(path)],
-          text: 'My photos from FaceDeliver',
-        ),
+        ShareParams(files: [XFile(path)], text: 'My photos from FaceDeliver'),
       );
     } catch (error) {
       if (mounted) {
@@ -148,7 +147,8 @@ class _GalleryScreenState extends State<GalleryScreen> {
   }
 
   List<Widget> _eventSlivers(GalleryEventGroup group) {
-    final showHeader = _controller.selectedEventId == null &&
+    final showHeader =
+        _controller.selectedEventId == null &&
         _controller.gallery.events.length > 1;
 
     return [
@@ -199,11 +199,15 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Google picture when signed in with Google, else the registration selfie.
+    final googlePicture = context.select<SessionController, String?>(
+      (session) => session.user?.profileImageUrl,
+    );
     return Row(
       children: [
         Avatar(
           label: gallery.guestName,
-          imageUrl: gallery.selfieUrl,
+          imageUrl: googlePicture ?? gallery.selfieUrl,
           size: 40,
         ),
         const SizedBox(width: 12),
@@ -348,41 +352,38 @@ class _PhotoMosaic extends StatelessWidget {
     final rowCount = (photos.length + 1) ~/ 2;
 
     return SliverList(
-      delegate: SliverChildBuilderDelegate(
-        (context, row) {
-          final leftIndex = row * 2;
-          final rightIndex = leftIndex + 1;
-          final left = photos[leftIndex];
-          final right = rightIndex < photos.length ? photos[rightIndex] : null;
+      delegate: SliverChildBuilderDelegate((context, row) {
+        final leftIndex = row * 2;
+        final rightIndex = leftIndex + 1;
+        final left = photos[leftIndex];
+        final right = rightIndex < photos.length ? photos[rightIndex] : null;
 
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _PhotoTile(
-                    photo: left,
-                    aspect: _aspect(left.id),
-                    onTap: () => onOpen(left),
-                  ),
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _PhotoTile(
+                  photo: left,
+                  aspect: _aspect(left.id),
+                  onTap: () => onOpen(left),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: right == null
-                      ? const SizedBox.shrink()
-                      : _PhotoTile(
-                          photo: right,
-                          aspect: _aspect(right.id),
-                          onTap: () => onOpen(right),
-                        ),
-                ),
-              ],
-            ),
-          );
-        },
-        childCount: rowCount,
-      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: right == null
+                    ? const SizedBox.shrink()
+                    : _PhotoTile(
+                        photo: right,
+                        aspect: _aspect(right.id),
+                        onTap: () => onOpen(right),
+                      ),
+              ),
+            ],
+          ),
+        );
+      }, childCount: rowCount),
     );
   }
 }
@@ -428,9 +429,8 @@ class _PhotoTile extends StatelessWidget {
               fit: BoxFit.cover,
               memCacheWidth: decodeWidth,
               fadeInDuration: AppTokens.normal,
-              placeholder: (_, _) => const ColoredBox(
-                color: AppColors.surfaceAlt,
-              ),
+              placeholder: (_, _) =>
+                  const ColoredBox(color: AppColors.surfaceAlt),
               errorWidget: (_, _, _) => const ColoredBox(
                 color: AppColors.surfaceAlt,
                 child: Icon(

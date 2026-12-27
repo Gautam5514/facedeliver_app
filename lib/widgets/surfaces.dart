@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_theme.dart';
@@ -104,25 +104,25 @@ class StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final (background, foreground, border) = switch (tone) {
       ChipTone.neutral => (
-          AppColors.surfaceAlt,
-          AppColors.muted,
-          AppColors.border
-        ),
+        AppColors.surfaceAlt,
+        AppColors.muted,
+        AppColors.border,
+      ),
       ChipTone.success => (
-          AppColors.successSoft,
-          AppColors.success,
-          AppColors.successBorder
-        ),
+        AppColors.successSoft,
+        AppColors.success,
+        AppColors.successBorder,
+      ),
       ChipTone.warning => (
-          AppColors.warningSoft,
-          AppColors.warning,
-          AppColors.warningBorder
-        ),
+        AppColors.warningSoft,
+        AppColors.warning,
+        AppColors.warningBorder,
+      ),
       ChipTone.danger => (
-          AppColors.dangerSoft,
-          AppColors.danger,
-          AppColors.dangerBorder
-        ),
+        AppColors.dangerSoft,
+        AppColors.danger,
+        AppColors.dangerBorder,
+      ),
       ChipTone.ink => (AppColors.ink, Colors.white, AppColors.ink),
     };
 
@@ -169,8 +169,9 @@ class EventMonogram extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final letter =
-        label.trim().isNotEmpty ? label.trim()[0].toUpperCase() : '?';
+    final letter = label.trim().isNotEmpty
+        ? label.trim()[0].toUpperCase()
+        : '?';
     return Container(
       width: size,
       height: size,
@@ -212,20 +213,20 @@ class InfoBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final (background, foreground, border) = switch (tone) {
       ChipTone.success => (
-          AppColors.successSoft,
-          AppColors.success,
-          AppColors.successBorder
-        ),
+        AppColors.successSoft,
+        AppColors.success,
+        AppColors.successBorder,
+      ),
       ChipTone.warning => (
-          AppColors.warningSoft,
-          AppColors.warning,
-          AppColors.warningBorder
-        ),
+        AppColors.warningSoft,
+        AppColors.warning,
+        AppColors.warningBorder,
+      ),
       ChipTone.danger => (
-          AppColors.dangerSoft,
-          AppColors.danger,
-          AppColors.dangerBorder
-        ),
+        AppColors.dangerSoft,
+        AppColors.danger,
+        AppColors.dangerBorder,
+      ),
       _ => (AppColors.surfaceAlt, AppColors.inkSoft, AppColors.border),
     };
 
@@ -248,8 +249,10 @@ class InfoBanner extends StatelessWidget {
                 if (title != null) ...[
                   Text(
                     title!,
-                    style: AppText.bodyStrong
-                        .copyWith(fontSize: 13, color: foreground),
+                    style: AppText.bodyStrong.copyWith(
+                      fontSize: 13,
+                      color: foreground,
+                    ),
                   ),
                   const SizedBox(height: 3),
                 ],
@@ -306,12 +309,7 @@ class ProgressTrack extends StatelessWidget {
 
 /// Circular avatar backed by a remote image, falling back to a monogram.
 class Avatar extends StatelessWidget {
-  const Avatar({
-    super.key,
-    required this.label,
-    this.imageUrl,
-    this.size = 42,
-  });
+  const Avatar({super.key, required this.label, this.imageUrl, this.size = 42});
 
   final String label;
   final String? imageUrl;
@@ -319,8 +317,9 @@ class Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final letter =
-        label.trim().isNotEmpty ? label.trim()[0].toUpperCase() : '?';
+    final letter = label.trim().isNotEmpty
+        ? label.trim()[0].toUpperCase()
+        : '?';
 
     return Container(
       width: size,

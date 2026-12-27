@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import 'core/auth/google_auth_service.dart';
 import 'core/config/app_config.dart';
 import 'core/network/api_client.dart';
 import 'core/router/app_router.dart';
@@ -32,7 +33,12 @@ class _FaceDeliverAppState extends State<FaceDeliverApp> {
     super.initState();
 
     _api = ApiClient();
-    _session = SessionController(_api, AuthRepository(_api), SessionStore());
+    _session = SessionController(
+      _api,
+      AuthRepository(_api),
+      SessionStore(),
+      GoogleAuthService(),
+    );
     _router = buildRouter(_session);
 
     _session.bootstrap();

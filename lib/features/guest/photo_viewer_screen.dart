@@ -1,5 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
@@ -30,8 +30,9 @@ class PhotoViewerScreen extends StatefulWidget {
 }
 
 class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
-  late final PageController _pageController =
-      PageController(initialPage: widget.initialIndex);
+  late final PageController _pageController = PageController(
+    initialPage: widget.initialIndex,
+  );
   late int _index = widget.initialIndex;
 
   bool _saving = false;
@@ -40,9 +41,7 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
   @override
   void initState() {
     super.initState();
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.immersiveSticky,
-    );
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
 
   @override
@@ -98,8 +97,9 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
                 ),
               ),
               builder: (context, index) => PhotoViewGalleryPageOptions(
-                imageProvider:
-                    CachedNetworkImageProvider(widget.photos[index].url),
+                imageProvider: CachedNetworkImageProvider(
+                  widget.photos[index].url,
+                ),
                 minScale: PhotoViewComputedScale.contained,
                 maxScale: PhotoViewComputedScale.covered * 3.5,
                 heroAttributes: PhotoViewHeroAttributes(
@@ -134,8 +134,9 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.12),
-                            borderRadius:
-                                BorderRadius.circular(AppTokens.rPill),
+                            borderRadius: BorderRadius.circular(
+                              AppTokens.rPill,
+                            ),
                             border: Border.all(
                               color: Colors.white.withValues(alpha: 0.16),
                             ),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// FaceDeliver palette — a restrained monochrome scale (zinc) with three
 /// semantic accents. Mirrors the web app so both surfaces read as one product.
@@ -40,19 +40,11 @@ class AppColors {
 
   // ── Elevation ─────────────────────────────────────────────────────────────
   static const List<BoxShadow> cardShadow = [
-    BoxShadow(
-      color: Color(0x0A000000),
-      blurRadius: 12,
-      offset: Offset(0, 2),
-    ),
+    BoxShadow(color: Color(0x0A000000), blurRadius: 12, offset: Offset(0, 2)),
   ];
 
   static const List<BoxShadow> raisedShadow = [
-    BoxShadow(
-      color: Color(0x14000000),
-      blurRadius: 28,
-      offset: Offset(0, 10),
-    ),
+    BoxShadow(color: Color(0x14000000), blurRadius: 28, offset: Offset(0, 10)),
   ];
 }
 
