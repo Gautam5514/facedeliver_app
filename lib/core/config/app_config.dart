@@ -26,7 +26,7 @@ class AppConfig {
   /// Web origin used to build guest registration links inside QR codes.
   static const String webOrigin = String.fromEnvironment(
     'WEB_ORIGIN',
-    defaultValue: 'https://facedeliver.in',
+    defaultValue: 'https://facedeliver.shop',
   );
 
   static String registrationLink(String eventCode) =>

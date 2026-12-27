@@ -107,10 +107,13 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final event = _event;
     if (event == null) return;
 
+    // Only the link: chat apps turn it into a card with the logo and the
+    // event's name, so extra text would just repeat it.
     await SharePlus.instance.share(
       ShareParams(
-        text: 'Get your photos from ${event.name}: $_registrationLink',
-        subject: 'Your photos from ${event.name}',
+        text: _registrationLink,
+        title: event.name,
+        subject: event.name,
       ),
     );
   }

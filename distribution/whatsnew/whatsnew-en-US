@@ -1,4 +1,2 @@
-- Faster, clearer event registration with a guided selfie
-- Register with Google in one tap
-- Anyone can host events: sign up with a code sent to your email
-- Design improvements and fixes
+- Sharing an event now sends a clean link that shows the FaceDeliver logo and the event name
+- Sharing your photos no longer adds extra text

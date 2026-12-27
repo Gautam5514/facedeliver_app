@@ -41,9 +41,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
     try {
       final path = await _controller.downloadArchive();
       if (!mounted) return;
-      await SharePlus.instance.share(
-        ShareParams(files: [XFile(path)], text: 'My photos from FaceDeliver'),
-      );
+      await SharePlus.instance.share(ShareParams(files: [XFile(path)]));
     } catch (error) {
       if (mounted) {
         showSnack(
