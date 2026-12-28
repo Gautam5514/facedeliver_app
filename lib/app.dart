@@ -13,6 +13,7 @@ import 'data/repositories/auth_repository.dart';
 import 'data/repositories/billing_repository.dart';
 import 'data/repositories/guest_repository.dart';
 import 'state/session_controller.dart';
+import 'widgets/server_starting_banner.dart';
 
 /// Composition root. One ApiClient is shared by every repository so the auth
 /// token and the 401 handler are wired in exactly one place.
@@ -41,6 +42,7 @@ class _FaceDeliverAppState extends State<FaceDeliverApp> {
     );
     _router = buildRouter(_session);
 
+    _api.wakeServer();
     _session.bootstrap();
   }
 
@@ -77,7 +79,12 @@ class _FaceDeliverAppState extends State<FaceDeliverApp> {
                 maxScaleFactor: 1.3,
               ),
             ),
-            child: child ?? const SizedBox.shrink(),
+            child: Stack(
+              children: [
+                child ?? const SizedBox.shrink(),
+                ServerStartingBanner(starting: _api.serverStarting),
+              ],
+            ),
           );
         },
       ),

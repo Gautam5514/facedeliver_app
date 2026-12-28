@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../config/app_config.dart';
 import 'api_exception.dart';
@@ -12,7 +13,8 @@ import 'api_exception.dart';
 /// HttpOnly cookie only exist because a browser cannot hold a token safely.
 /// On device the token lives in the platform keystore/keychain instead.
 class ApiClient {
-  ApiClient({Dio? dio}) : _dio = dio ?? Dio() {
+  ApiClient({Dio? dio, this.wakeRetryDelays = _defaultWakeRetryDelays})
+    : _dio = dio ?? Dio() {
     _dio.options
       ..baseUrl = AppConfig.apiBaseUrl
       ..connectTimeout = const Duration(seconds: 20)
@@ -25,6 +27,21 @@ class ApiClient {
   }
 
   final Dio _dio;
+
+  /// Pauses between tries while a sleeping server starts, which can take about
+  /// a minute. Widely spaced: rapid retries prolong the host's 429 block.
+  static const _defaultWakeRetryDelays = [
+    Duration(seconds: 5),
+    Duration(seconds: 10),
+    Duration(seconds: 15),
+    Duration(seconds: 20),
+    Duration(seconds: 20),
+  ];
+  final List<Duration> wakeRetryDelays;
+
+  /// True while a request is waiting for the server to start.
+  final ValueNotifier<bool> serverStarting = ValueNotifier(false);
+  int _waiting = 0;
 
   /// Supplied by the session layer; returns the current bearer token.
   String? Function()? tokenProvider;
@@ -52,8 +69,23 @@ class ApiClient {
     );
   }
 
-  Future<Map<String, dynamic>> put(String path, {Object? body}) =>
-      _send(() => _dio.put(path, data: body));
+  /// Starts a sleeping server when the app opens, so that it is ready by the
+  /// time someone signs in. Failure is harmless: later requests retry.
+  Future<void> wakeServer() async {
+    try {
+      await _requestWhenAwake(
+        () => _dio.getUri(Uri.parse(_dio.options.baseUrl).resolve('/health')),
+      );
+    } on DioException catch (_) {}
+  }
+
+  Future<Map<String, dynamic>> put(String path, {Object? body}) => _send(
+    () => _dio.put(
+      path,
+      data: body,
+      options: _options(contentType: Headers.jsonContentType),
+    ),
+  );
 
   Future<Map<String, dynamic>> post(String path, {Object? body}) async {
     return _send(
@@ -86,6 +118,8 @@ class ApiClient {
         onSendProgress: onProgress,
         options: Options(method: method, headers: _options().headers),
       ),
+      // A sent form is a spent stream and cannot be sent again.
+      canRepeat: false,
     );
   }
 
@@ -118,11 +152,12 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> _send(
-    Future<Response<dynamic>> Function() request,
-  ) async {
+    Future<Response<dynamic>> Function() request, {
+    bool canRepeat = true,
+  }) async {
     late final Response<dynamic> response;
     try {
-      response = await request();
+      response = canRepeat ? await _requestWhenAwake(request) : await request();
     } on DioException catch (error) {
       throw _fromDioException(error);
     }
@@ -137,6 +172,13 @@ class ApiClient {
 
     if (status == 401) await onUnauthorized?.call();
 
+    if (_isServerStarting(response)) {
+      throw ApiException(
+        'The server is starting. Please try again in a minute.',
+        statusCode: status,
+      );
+    }
+
     final message = (map['error'] ?? map['message']) as String?;
     throw ApiException(
       message?.trim().isNotEmpty == true
@@ -145,6 +187,54 @@ class ApiClient {
       statusCode: status,
     );
   }
+
+  Future<Response<dynamic>> _requestWhenAwake(
+    Future<Response<dynamic>> Function() request,
+  ) async {
+    var response = await request();
+    if (!_isServerStarting(response)) return response;
+
+    _waiting++;
+    serverStarting.value = true;
+    try {
+      for (final delay in wakeRetryDelays) {
+        await Future<void>.delayed(delay);
+        response = await request();
+        if (!_isServerStarting(response)) break;
+      }
+      return response;
+    } finally {
+      _waiting--;
+      serverStarting.value = _waiting > 0;
+    }
+  }
+
+  /// Only answers given before any route ran count, so repeating the request
+  /// can never repeat its effect (a second order, a second emailed code).
+  static bool _isServerStarting(Response<dynamic> response) {
+    final data = response.data;
+    final fromApi = data is Map;
+    switch (response.statusCode) {
+      // The API's own limits answer in JSON; the host's block does not.
+      case 429:
+        return !fromApi;
+      // Express is up but its database is not connected yet.
+      case 503:
+        if (fromApi) {
+          return data['database'] == 'disconnected' ||
+              '${data['error']}'.startsWith('The service is starting');
+        }
+        return _isHibernating(response);
+      case 502:
+        return !fromApi && _isHibernating(response);
+      default:
+        return false;
+    }
+  }
+
+  static bool _isHibernating(Response<dynamic> response) =>
+      response.headers.value('x-render-routing')?.startsWith('hibernate') ??
+      false;
 
   ApiException _fromDioException(DioException error) {
     if (error.type == DioExceptionType.cancel) {
